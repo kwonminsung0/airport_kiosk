@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>탑승권</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body class="has-bar">
+    <header class="top">
+        <div class="wrap">
+            <span class="logo">
+                <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="currentColor" transform="rotate(45 24 24)" d="M24 3c1.9 0 3 2.2 3 5v11l16 9v4l-16-5v10l5 4v3l-8-2-8 2v-3l5-4V27l-16 5v-4l16-9V8c0-2.8 1.1-5 3-5z"/></svg>
+                <span class="logo-ko">셀프 체크인</span>
+                <span class="logo-dot">·</span>
+                <span class="logo-en">Self Check-in</span>
+            </span>
+            <ol class="steps" aria-label="진행 단계">
+                <li><span class="step-no">1</span>예약 조회</li>
+                <li class="step-line" aria-hidden="true"></li>
+                <li><span class="step-no">2</span>좌석 선택</li>
+                <li class="step-line" aria-hidden="true"></li>
+                <li class="current" aria-current="step"><span class="step-no">3</span>탑승권</li>
+            </ol>
+        </div>
+    </header>
+
+    <main class="wrap">
+        <h1>탑승권이 발급되었습니다</h1>
+        <p id="message" class="message" role="alert" hidden></p>
+
+        <div id="pass-columns" class="columns" hidden>
+            <section class="pass" aria-label="탑승권">
+                <p id="pass-name" class="pass-name"></p>
+                <p class="pass-route"><span id="pass-route"></span><span id="pass-flight-no" class="pass-flight"></span></p>
+                <p class="pass-dep">출발 <span id="pass-dep-time"></span></p>
+                <dl class="pass-grid">
+                    <div><dt>좌석</dt><dd id="pass-seat"></dd></div>
+                    <div><dt>게이트</dt><dd id="pass-gate"></dd></div>
+                    <div><dt>탑승 시각</dt><dd id="pass-boarding-time"></dd></div>
+                </dl>
+            </section>
+
+            <aside class="qr-panel">
+                <h2>탑승권 QR</h2>
+                <div id="qr" class="qr" role="img" aria-label="탑승권 QR 코드"></div>
+                <p id="qr-fallback" class="qr-fallback" hidden>QR을 표시할 수 없습니다. 탑승권 번호를 보여 주세요.</p>
+                <p id="pass-no" class="pass-no"></p>
+                <p id="qr-guide">탑승구에서 이 QR을 보여 주세요.</p>
+            </aside>
+        </div>
+    </main>
+
+    <nav class="bar" aria-label="화면 이동">
+        <div class="wrap">
+            <a class="button-secondary" href="/" data-home>처음으로</a>
+        </div>
+    </nav>
+
+    <!-- QR 라이브러리(기획서가 허용한 외부 라이브러리 1개). 버전을 고정하고, 받은 파일이 바뀌면 실행하지 않도록 SRI 해시를 붙인다 -->
+    <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.js"
+            integrity="sha384-e9EFD6BGC90bkW9aDV5xbbBfzwN7G8YImHao2lfLVKV/hPB0E0go+H3I64h7oHtA"
+            crossorigin="anonymous"></script>
+    <script src="/js/common.js"></script>
+    <script src="/js/boarding-pass.js"></script>
+</body>
+</html>
