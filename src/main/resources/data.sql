@@ -86,9 +86,26 @@ WHERE flight_id = (SELECT flight_id FROM FLIGHT WHERE flight_no = 'ZZ101') AND s
 UPDATE SEAT SET status = 'ASSIGNED', pnr = 'YZA333'
 WHERE flight_id = (SELECT flight_id FROM FLIGHT WHERE flight_no = 'ZZ101') AND seat_no = '6E';
 
--- 탑승권(BOARDING_PASS)은 4단계에서 탑승권 번호 형식을 정한 뒤 함께 넣는다
 INSERT INTO CHECKIN (checkin_id, pnr, last_name, first_name, flight_id, seat_id, checked_in_at)
 SELECT SEQ_CHECKIN.NEXTVAL, r.pnr, r.last_name, r.first_name, r.flight_id, s.seat_id, SYSDATE - INTERVAL '1' HOUR
 FROM AL_RESERVATION r
 JOIN SEAT s ON s.flight_id = r.flight_id AND s.pnr = r.pnr
 WHERE r.pnr IN ('STU111', 'VWX222', 'YZA333');
+
+-- 5. 이미 체크인한 승객의 탑승권
+-- 체크인 때 발급하는 번호와 같은 형식의 고정 번호 (헷갈리는 0·O·1·I를 뺀 대문자·숫자 10자)
+-- 게이트는 항공편의 게이트, 탑승 시각은 출발 30분 전(application.yml의 checkin.boarding-before와 맞춘다), 발급 시각은 체크인 시각
+INSERT INTO BOARDING_PASS (boarding_pass_no, checkin_id, gate, boarding_time, issued_at)
+SELECT 'H7KQ3XW2PA', c.checkin_id, f.gate, f.dep_time - INTERVAL '30' MINUTE, c.checked_in_at
+FROM CHECKIN c JOIN FLIGHT f ON f.flight_id = c.flight_id
+WHERE c.pnr = 'STU111';
+
+INSERT INTO BOARDING_PASS (boarding_pass_no, checkin_id, gate, boarding_time, issued_at)
+SELECT 'M4TZ8RD6NE', c.checkin_id, f.gate, f.dep_time - INTERVAL '30' MINUTE, c.checked_in_at
+FROM CHECKIN c JOIN FLIGHT f ON f.flight_id = c.flight_id
+WHERE c.pnr = 'VWX222';
+
+INSERT INTO BOARDING_PASS (boarding_pass_no, checkin_id, gate, boarding_time, issued_at)
+SELECT 'B9VC5GJ3LY', c.checkin_id, f.gate, f.dep_time - INTERVAL '30' MINUTE, c.checked_in_at
+FROM CHECKIN c JOIN FLIGHT f ON f.flight_id = c.flight_id
+WHERE c.pnr = 'YZA333';
