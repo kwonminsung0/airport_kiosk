@@ -2,8 +2,11 @@ package com.example.airport_kiosk.checkin.service.impl;
 
 import com.example.airport_kiosk.airline.client.AirlineClient;
 import com.example.airport_kiosk.airline.client.AirlineReservation;
+import com.example.airport_kiosk.checkin.dto.BoardingPassResponse;
 import com.example.airport_kiosk.checkin.dto.ReservationLookupResponse;
+import com.example.airport_kiosk.checkin.mapper.BoardingPassMapper;
 import com.example.airport_kiosk.checkin.mapper.CheckinMapper;
+import com.example.airport_kiosk.checkin.service.CheckinCompletionService;
 import com.example.airport_kiosk.checkin.service.CheckinService;
 import com.example.airport_kiosk.common.exception.BusinessException;
 import com.example.airport_kiosk.common.exception.ErrorCode;
@@ -15,6 +18,7 @@ import java.time.temporal.ChronoUnit;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+/** 체크인 업무의 순서를 정한다. 항공사 호출이 있어 트랜잭션을 걸지 않는다 (트랜잭션은 CheckinCompletionService) */
 @Service
 public class CheckinServiceImpl implements CheckinService {
 
@@ -22,6 +26,8 @@ public class CheckinServiceImpl implements CheckinService {
 
     private final AirlineClient airlineClient;
     private final CheckinMapper checkinMapper;
+    private final CheckinCompletionService checkinCompletionService;
+    private final BoardingPassMapper boardingPassMapper;
     private final Clock clock;
     private final Duration openBefore;
     private final Duration closeBefore;
@@ -29,25 +35,44 @@ public class CheckinServiceImpl implements CheckinService {
     public CheckinServiceImpl(
             AirlineClient airlineClient,
             CheckinMapper checkinMapper,
+            CheckinCompletionService checkinCompletionService,
+            BoardingPassMapper boardingPassMapper,
             Clock clock,
             @Value("${checkin.open-before}") Duration openBefore,
             @Value("${checkin.close-before}") Duration closeBefore) {
         this.airlineClient = airlineClient;
         this.checkinMapper = checkinMapper;
+        this.checkinCompletionService = checkinCompletionService;
+        this.boardingPassMapper = boardingPassMapper;
         this.clock = clock;
         this.openBefore = openBefore;
         this.closeBefore = closeBefore;
     }
 
-    // 항공사에서 성까지 확인한 뒤에 체크인 상태를 알려 준다 (예약번호만으로 상태가 드러나지 않게)
     @Override
     public ReservationLookupResponse lookupReservation(String pnr, String lastName) {
+        return ReservationLookupResponse.from(findCheckinableReservation(pnr, lastName));
+    }
+
+    // 조회 화면을 지난 뒤 시간이 흘렀거나 다른 곳에서 체크인했을 수 있어, 조회와 같은 확인을 다시 한다
+    // 항공사 호출을 트랜잭션 밖에서 끝낸 뒤 트랜잭션(다른 빈)을 부른다. 같은 클래스의 메서드면 트랜잭션이 걸리지 않는다
+    @Override
+    public BoardingPassResponse checkin(String pnr, String lastName, Long seatId) {
+        AirlineReservation reservation = findCheckinableReservation(pnr, lastName);
+        String boardingPassNo = checkinCompletionService.complete(reservation, seatId);
+        return boardingPassMapper.findByBoardingPassNo(boardingPassNo);
+    }
+
+    // 확인 순서: 항공사에서 예약번호·성 확인 → 이미 체크인했는지 → 체크인 가능 시간
+    // 성까지 맞아야 체크인 상태를 알려 주고(예약번호만으로 상태가 드러나지 않게),
+    // 이미 체크인한 승객에게는 시간 안내보다 체크인 여부를 먼저 알린다
+    private AirlineReservation findCheckinableReservation(String pnr, String lastName) {
         AirlineReservation reservation = airlineClient.findReservation(pnr, lastName);
         if (checkinMapper.countByPnr(pnr) > 0) {
             throw new BusinessException(ErrorCode.ALREADY_CHECKED_IN);
         }
         validateCheckinTime(reservation.getDepTime());
-        return ReservationLookupResponse.from(reservation);
+        return reservation;
     }
 
     // 시작 시각과 마감 시각 정각은 체크인할 수 있다
