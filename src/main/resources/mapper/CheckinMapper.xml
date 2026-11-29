@@ -8,4 +8,13 @@
         WHERE pnr = #{pnr}
     </select>
 
+    <!-- 저장 전에(BEFORE) 시퀀스 값을 꺼내 checkinId에 넣고, 그 값으로 INSERT한다 -->
+    <insert id="insert" parameterType="com.example.airport_kiosk.checkin.vo.CheckinVO">
+        <selectKey keyProperty="checkinId" resultType="long" order="BEFORE">
+            SELECT SEQ_CHECKIN.NEXTVAL FROM DUAL
+        </selectKey>
+        INSERT INTO CHECKIN (checkin_id, pnr, last_name, first_name, flight_id, seat_id, checked_in_at)
+        VALUES (#{checkinId}, #{pnr}, #{lastName}, #{firstName}, #{flightId}, #{seatId}, #{checkedInAt})
+    </insert>
+
 </mapper>
