@@ -12,6 +12,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
@@ -45,16 +46,12 @@ public class AirlineClient {
                 log.warn("항공사 응답의 본문이 비어 있음: interfaceName={}", INTERFACE_NAME);
                 throw new BusinessException(ErrorCode.AIRLINE_ERROR);
             }
-            // 체크인 가능 시간을 판단하는 값이라 없으면 업무를 진행할 수 없다. 응답 해석 실패와 같게 기록한다
-            if (reservation.getDepTime() == null) {
-                log.warn("항공사 응답 오류: interfaceName={}, resultCode={}, cause=필수값 누락(depTime)",
-                        INTERFACE_NAME, resultCode);
-                throw new BusinessException(ErrorCode.AIRLINE_ERROR);
-            }
-            // 좌석 조회·배정에 쓰는 값이라 depTime과 같은 방식으로 검사한다
-            if (reservation.getFlightId() == null) {
-                log.warn("항공사 응답 오류: interfaceName={}, resultCode={}, cause=필수값 누락(flightId)",
-                        INTERFACE_NAME, resultCode);
+            // 서버가 판단이나 저장에 쓰는 값이 없으면 업무를 진행할 수 없다. 응답 해석 실패와 같게 기록한다
+            // 로그 저장(finally) 전에 검사해야 연계 로그가 실제 결과(ERROR/N)와 일치한다
+            String missingField = findMissingField(reservation);
+            if (missingField != null) {
+                log.warn("항공사 응답 오류: interfaceName={}, resultCode={}, cause=필수값 누락({})",
+                        INTERFACE_NAME, resultCode, missingField);
                 throw new BusinessException(ErrorCode.AIRLINE_ERROR);
             }
             resultCode = String.valueOf(HttpStatus.OK.value());
@@ -91,6 +88,33 @@ public class AirlineClient {
             long elapsedMs = (System.nanoTime() - startedAt) / 1_000_000;
             saveLog(pnr, resultCode, success, elapsedMs);
         }
+    }
+
+    // 빠진 값의 이름을 돌려준다 (없으면 null). 값 자체는 개인정보일 수 있어 로그에 남기지 않는다
+    // 문자열은 빈 값도 빠진 것으로 본다. Oracle은 빈 문자열을 NULL로 저장해 NOT NULL 컬럼에 넣을 수 없다
+    private String findMissingField(AirlineReservation reservation) {
+        // 체크인 가능 시간 판단, 탑승 시각 계산
+        if (reservation.getDepTime() == null) {
+            return "depTime";
+        }
+        // 좌석 조회·배정, CHECKIN 저장
+        if (reservation.getFlightId() == null) {
+            return "flightId";
+        }
+        // 체크인 때 SEAT·CHECKIN·BOARDING_PASS에 저장
+        if (!StringUtils.hasText(reservation.getPnr())) {
+            return "pnr";
+        }
+        if (!StringUtils.hasText(reservation.getLastName())) {
+            return "lastName";
+        }
+        if (!StringUtils.hasText(reservation.getFirstName())) {
+            return "firstName";
+        }
+        if (!StringUtils.hasText(reservation.getGate())) {
+            return "gate";
+        }
+        return null;
     }
 
     private boolean isTimeout(Throwable e) {

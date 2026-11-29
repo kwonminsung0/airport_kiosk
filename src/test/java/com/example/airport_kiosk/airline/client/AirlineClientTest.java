@@ -37,6 +37,7 @@ import java.net.ConnectException;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
@@ -204,6 +205,37 @@ class AirlineClientTest {
         return Stream.of(
                 Arguments.of("flightId 없음", BODY.replace("\"flightId\":1,", "")),
                 Arguments.of("flightId가 null", BODY.replace("\"flightId\":1", "\"flightId\":null")));
+    }
+
+    // 체크인 때 DB(SEAT·CHECKIN·BOARDING_PASS)의 NOT NULL 컬럼에 저장하는 값이다. Oracle은 빈 문자열을 NULL로 저장한다
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("체크인 때 저장하는 값(pnr, lastName, firstName, gate)이 없거나 비어 있으면 AIRLINE_ERROR가 발생하고 실패로 기록한다")
+    @MethodSource("bodiesWithoutStoredValue")
+    void throwsAirlineErrorWhenStoredValueMissing(String name, String body) {
+        assertErrorCode(withSuccess(body, MediaType.APPLICATION_JSON), ErrorCode.AIRLINE_ERROR);
+        verifyLog("ERROR", false);
+    }
+
+    static Stream<Arguments> bodiesWithoutStoredValue() {
+        Map<String, String> values = Map.of("pnr", "ABC123", "lastName", "KIM", "firstName", "MINSU", "gate", "12");
+        Stream<Arguments> nullOrBlank = values.entrySet().stream().flatMap(entry -> {
+            String original = "\"" + entry.getKey() + "\":\"" + entry.getValue() + "\"";
+            return Stream.of(
+                    Arguments.of(entry.getKey() + "이 null", BODY.replace(original, "\"" + entry.getKey() + "\":null")),
+                    Arguments.of(entry.getKey() + "이 빈 문자열", BODY.replace(original, "\"" + entry.getKey() + "\":\"\"")),
+                    Arguments.of(entry.getKey() + "이 공백", BODY.replace(original, "\"" + entry.getKey() + "\":\" \"")));
+        });
+        return Stream.concat(nullOrBlank, Stream.of(Arguments.of("gate 없음", BODY.replace(",\"gate\":\"12\"", ""))));
+    }
+
+    @Test
+    @DisplayName("게이트가 없으면 빠진 값의 이름만 남기고 응답 본문(이름)은 남기지 않는다")
+    void logsMissingGateWithoutBody() {
+        assertErrorCode(withSuccess(BODY.replace(",\"gate\":\"12\"", ""), MediaType.APPLICATION_JSON),
+                ErrorCode.AIRLINE_ERROR);
+
+        assertThat(logs.list).extracting(ILoggingEvent::getLevel).containsExactly(Level.WARN);
+        assertThat(loggedText()).contains("ERROR", "gate").doesNotContain("KIM", "MINSU");
     }
 
     @Test
