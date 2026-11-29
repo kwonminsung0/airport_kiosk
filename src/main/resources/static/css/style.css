@@ -648,3 +648,46 @@ input:focus {
 .icons {
     display: none;
 }
+
+/* ---------- 체크인 확정 화면 ---------- */
+/* 왼쪽(3): 고른 좌석과 "바꿀 수 없음" 안내, 오른쪽(2): 예약 정보(.summary) */
+.confirm-seat {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding: var(--space-4);
+    border: 2px solid var(--color-primary);
+    border-radius: var(--radius);
+}
+
+.confirm-seat h2,
+.confirm-seat p {
+    margin: 0;
+    word-break: keep-all;
+}
+
+.seat-big {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-3);
+}
+
+.seat-big strong {
+    color: var(--color-primary);
+    font-size: var(--text-xl);
+    line-height: 1;
+}
+
+.seat-big span {
+    font-size: var(--text-md);
+    font-weight: 700;
+}
+
+/* 되돌릴 수 없다는 안내. 오류가 아니므로 빨강 대신 대표 색 띠를 쓴다 */
+.notice-box {
+    padding: var(--space-3) var(--space-4);
+    border-left: 0.5rem solid var(--color-primary);
+    border-radius: 0.6rem;
+    background: var(--color-panel);
+    font-weight: 700;
+}

@@ -8,6 +8,7 @@ const nextLink = document.getElementById('next-link');
 
 // 조회 화면에 들어오면 이전 승객의 저장값을 지운다 (common.js)
 clearCheckin();
+clearBoardingPassNo();
 
 form.addEventListener('submit', async (event) => {
     event.preventDefault(); // 페이지가 새로고침되지 않게 한다
