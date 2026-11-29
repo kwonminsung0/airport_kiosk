@@ -3,6 +3,7 @@ const DEFAULT_ERROR = '일시적인 오류가 발생했습니다. 잠시 후 다
 const message = document.getElementById('message');
 const checkinButton = document.getElementById('checkin-button');
 const repickLink = document.getElementById('repick-link');
+const homeLink = document.querySelector('[data-home]');
 
 // 조회·좌석 화면에서 저장한 값 (common.js)
 const checkin = loadCheckin();
@@ -47,6 +48,17 @@ checkinButton.addEventListener('click', async () => {
             location.replace('/checkin/boarding-pass.html');
             return;
         }
+        // 고른 사이에 다른 승객이 먼저 체크인한 좌석이면, 고른 좌석을 지우고 좌석 화면에서 배치를 다시 불러오게 한다
+        // 서버 문구는 좌석 화면 위쪽에 한 번만 보여 준다 (common.js)
+        if (response.status === 409 && body.code === 'SEAT_ALREADY_TAKEN') {
+            delete checkin.seatId;
+            delete checkin.seatNo;
+            delete checkin.seatKind;
+            saveCheckin(checkin);
+            saveSeatNotice(body.message);
+            location.replace('/checkin/seat.html');
+            return;
+        }
         showMessage(body.message || DEFAULT_ERROR);
     } catch (error) {
         // 서버에 연결할 수 없거나 응답이 JSON이 아닌 경우
@@ -58,8 +70,10 @@ checkinButton.addEventListener('click', async () => {
 function setWaiting(waiting) {
     checkinButton.disabled = waiting;
     checkinButton.textContent = waiting ? '체크인 중…' : '체크인하기';
-    // 링크는 disabled가 없어서, 기다리는 동안 숨겨 누르지 못하게 한다
+    // 링크는 disabled가 없어서, 기다리는 동안 숨겨 누르지 못하게 한다.
+    // 요청 중에 화면을 떠나면 서버에서는 체크인이 끝나도 이 화면의 성공 처리(탑승권 번호 저장)가 실행되지 않는다
     repickLink.hidden = waiting;
+    homeLink.hidden = waiting;
 }
 
 // innerHTML 대신 textContent를 사용해 값이 HTML로 실행되지 않게 한다

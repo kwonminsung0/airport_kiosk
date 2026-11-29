@@ -45,6 +45,21 @@ function clearBoardingPassNo() {
     sessionStorage.removeItem(BOARDING_PASS_KEY);
 }
 
+// 확정 화면에서 좌석이 먼저 배정됐을 때(409) 좌석 화면에 한 번만 보여 줄 서버 문구
+// 좌석 화면이 읽자마자 지워서, 새로 고침하거나 다시 들어오면 보이지 않는다
+const SEAT_NOTICE_KEY = 'seatNotice';
+
+function saveSeatNotice(text) {
+    sessionStorage.setItem(SEAT_NOTICE_KEY, text);
+}
+
+// 읽고 바로 지운다. 없으면 null
+function takeSeatNotice() {
+    const text = sessionStorage.getItem(SEAT_NOTICE_KEY);
+    sessionStorage.removeItem(SEAT_NOTICE_KEY);
+    return text;
+}
+
 // 하단 띠의 '처음으로'(data-home)를 누르면 저장값을 모두 지운 뒤 시작 화면으로 간다
 document.querySelectorAll('[data-home]').forEach((link) => {
     link.addEventListener('click', () => {

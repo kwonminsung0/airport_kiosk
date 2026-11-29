@@ -435,6 +435,12 @@ input:focus {
     font-weight: 700;
 }
 
+/* 좌석 화면의 오류 문구(확정 직전 다른 승객이 먼저 고른 경우). 위쪽 오류 줄을 더하면 1920에서 넘치므로 띠 안 안내 자리에 둔다 */
+.bar-error {
+    color: var(--color-error);
+    font-weight: 700;
+}
+
 /* 비활성 '다음': 색만이 아니라 점선 테두리·자물쇠 아이콘·왼쪽 안내 문구로 구분한다.
    .button:disabled의 opacity 0.5는 글자 대비를 4.5:1 아래로 떨어뜨리므로 여기서는 1로 되돌린다 (글자 대비 5.27:1) */
 .bar .button {
@@ -457,11 +463,6 @@ input:focus {
 
 .bar .button:disabled .lock {
     display: block;
-}
-
-/* 띠 안의 알림 (예: 좌석을 고른 뒤 다음을 눌렀을 때). 본문에 줄을 더하면 1080을 넘치므로 띠 안에 둔다 */
-.bar-notice {
-    font-weight: 700;
 }
 
 /* ---------- 좌석 화면 ---------- */
