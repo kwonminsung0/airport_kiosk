@@ -67,3 +67,11 @@ document.querySelectorAll('[data-home]').forEach((link) => {
         clearBoardingPassNo();
     });
 });
+
+// 브라우저는 떠난 화면을 JS 상태까지 얼려 두었다가(bfcache) 뒤로 가기에 그대로 되살린다.
+// 되살아난 화면은 위의 저장값 확인과 삭제가 다시 돌지 않아 이전 승객의 이름이 보이므로, 새로 불러와 처음부터 다시 확인하게 한다
+window.addEventListener('pageshow', (event) => {
+    if (event.persisted) {
+        location.reload();
+    }
+});
