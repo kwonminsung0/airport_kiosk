@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -206,10 +207,41 @@ class CheckinControllerTest {
                 .andExpect(jsonPath("$.message").value(code.getMessage()));
     }
 
+    // ---- 탑승권 조회 (GET /api/checkin/boarding-passes/{boardingPassNo}) ----
+
+    @Test
+    @DisplayName("탑승권 조회에 성공하면 200과 탑승권을 응답하고 예약번호는 담지 않는다")
+    void returnsBoardingPass() throws Exception {
+        when(checkinService.getBoardingPass("K7QX2M9RTA")).thenReturn(boardingPass());
+
+        mockMvc.perform(get("/api/checkin/boarding-passes/K7QX2M9RTA"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.boardingPassNo").value("K7QX2M9RTA"))
+                .andExpect(jsonPath("$.firstName").value("MINSU"))
+                .andExpect(jsonPath("$.seatNo").value("7A"))
+                .andExpect(jsonPath("$.boardingTime").value("2026-11-26T16:30:00"))
+                .andExpect(jsonPath("$.pnr").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("없는 탑승권 번호면 404와 BOARDING_PASS_NOT_FOUND를 응답한다")
+    void respondsBoardingPassNotFound() throws Exception {
+        when(checkinService.getBoardingPass("NOSUCHPASS"))
+                .thenThrow(new BusinessException(ErrorCode.BOARDING_PASS_NOT_FOUND));
+
+        mockMvc.perform(get("/api/checkin/boarding-passes/NOSUCHPASS"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("BOARDING_PASS_NOT_FOUND"))
+                .andExpect(jsonPath("$.message").value(ErrorCode.BOARDING_PASS_NOT_FOUND.getMessage()));
+    }
+
+    private BoardingPassResponse boardingPass() {
+        return new BoardingPassResponse("K7QX2M9RTA", "KIM", "MINSU", "ZZ101", "ICN", "NRT",
+                LocalDateTime.of(2026, 11, 26, 17, 0), "7A", "12", LocalDateTime.of(2026, 11, 26, 16, 30));
+    }
+
     private void givenBoardingPass() {
-        when(checkinService.checkin(anyString(), anyString(), anyLong())).thenReturn(new BoardingPassResponse(
-                "K7QX2M9RTA", "KIM", "MINSU", "ZZ101", "ICN", "NRT", LocalDateTime.of(2026, 11, 26, 17, 0),
-                "7A", "12", LocalDateTime.of(2026, 11, 26, 16, 30)));
+        when(checkinService.checkin(anyString(), anyString(), anyLong())).thenReturn(boardingPass());
     }
 
     private ResultActions checkin(String body) throws Exception {

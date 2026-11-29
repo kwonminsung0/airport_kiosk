@@ -10,4 +10,7 @@ public interface CheckinService {
 
     /** 예약을 항공사에서 다시 확인한 뒤 좌석 배정·체크인·탑승권 발급을 하고 탑승권을 돌려준다 */
     BoardingPassResponse checkin(String pnr, String lastName, Long seatId);
+
+    /** 탑승권 번호로 탑승권을 조회한다 */
+    BoardingPassResponse getBoardingPass(String boardingPassNo);
 }

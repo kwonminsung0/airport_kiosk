@@ -60,7 +60,16 @@ public class CheckinServiceImpl implements CheckinService {
     public BoardingPassResponse checkin(String pnr, String lastName, Long seatId) {
         AirlineReservation reservation = findCheckinableReservation(pnr, lastName);
         String boardingPassNo = checkinCompletionService.complete(reservation, seatId);
-        return boardingPassMapper.findByBoardingPassNo(boardingPassNo);
+        return getBoardingPass(boardingPassNo);
+    }
+
+    @Override
+    public BoardingPassResponse getBoardingPass(String boardingPassNo) {
+        BoardingPassResponse boardingPass = boardingPassMapper.findByBoardingPassNo(boardingPassNo);
+        if (boardingPass == null) {
+            throw new BusinessException(ErrorCode.BOARDING_PASS_NOT_FOUND);
+        }
+        return boardingPass;
     }
 
     // 확인 순서: 항공사에서 예약번호·성 확인 → 이미 체크인했는지 → 체크인 가능 시간

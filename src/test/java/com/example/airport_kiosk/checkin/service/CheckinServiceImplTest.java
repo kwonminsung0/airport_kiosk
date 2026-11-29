@@ -231,6 +231,26 @@ class CheckinServiceImplTest {
         assertCheckinErrorCode(errorCode);
     }
 
+    // ---- 탑승권 조회 (GET /api/checkin/boarding-passes/{boardingPassNo}) ----
+
+    @Test
+    @DisplayName("탑승권 번호로 탑승권을 조회한다")
+    void returnsBoardingPass() {
+        BoardingPassResponse pass = new BoardingPassResponse("K7QX2M9RTA", "KIM", "MINSU", "ZZ101", "ICN", "NRT",
+                NOW.plusHours(5), "7A", "12", NOW.plusHours(5).minusMinutes(30));
+        when(boardingPassMapper.findByBoardingPassNo("K7QX2M9RTA")).thenReturn(pass);
+
+        assertThat(checkinService.getBoardingPass("K7QX2M9RTA")).isSameAs(pass);
+    }
+
+    @Test
+    @DisplayName("없는 탑승권 번호면 BOARDING_PASS_NOT_FOUND가 발생한다")
+    void throwsBoardingPassNotFound() {
+        assertThatThrownBy(() -> checkinService.getBoardingPass("NOSUCHPASS"))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BOARDING_PASS_NOT_FOUND));
+    }
+
     private void assertCheckinErrorCode(ErrorCode expected) {
         assertThatThrownBy(() -> checkinService.checkin("ABC123", "KIM", 37L))
                 .isInstanceOfSatisfying(BusinessException.class,
