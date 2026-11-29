@@ -11,15 +11,18 @@ import lombok.Getter;
 @Getter
 public class ReservationLookupRequest {
 
-    private static final String PNR_MESSAGE = "예약번호는 영문·숫자 6자리로 입력해 주세요.";
-    private static final String LAST_NAME_MESSAGE = "성은 영문으로 입력해 주세요.";
+    // 체크인 요청(CheckinRequest)도 같은 규칙을 쓰도록 패키지 안에 공개한다
+    static final String PNR_MESSAGE = "예약번호는 영문·숫자 6자리로 입력해 주세요.";
+    static final String LAST_NAME_MESSAGE = "성은 영문으로 입력해 주세요.";
+    static final String PNR_REGEXP = "[A-Z0-9]{6}";
+    static final String LAST_NAME_REGEXP = "[A-Za-z][A-Za-z '-]{0,49}";
 
     @NotBlank(message = PNR_MESSAGE)
-    @Pattern(regexp = "[A-Z0-9]{6}", message = PNR_MESSAGE)
+    @Pattern(regexp = PNR_REGEXP, message = PNR_MESSAGE)
     private final String pnr;
 
     @NotBlank(message = LAST_NAME_MESSAGE)
-    @Pattern(regexp = "[A-Za-z][A-Za-z '-]{0,49}", message = LAST_NAME_MESSAGE)
+    @Pattern(regexp = LAST_NAME_REGEXP, message = LAST_NAME_MESSAGE)
     private final String lastName;
 
     // null은 그대로 두어 @NotBlank가 400을 내게 한다

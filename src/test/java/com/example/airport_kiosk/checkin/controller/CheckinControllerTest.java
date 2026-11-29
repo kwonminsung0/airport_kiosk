@@ -1,13 +1,17 @@
 package com.example.airport_kiosk.checkin.controller;
 
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.example.airport_kiosk.checkin.dto.BoardingPassResponse;
 import com.example.airport_kiosk.checkin.dto.ReservationLookupResponse;
 import com.example.airport_kiosk.checkin.service.CheckinService;
 import com.example.airport_kiosk.common.exception.BusinessException;
@@ -30,6 +34,7 @@ class CheckinControllerTest {
 
     private static final String PNR_MESSAGE = "예약번호는 영문·숫자 6자리로 입력해 주세요.";
     private static final String LAST_NAME_MESSAGE = "성은 영문으로 입력해 주세요.";
+    private static final String SEAT_MESSAGE = "좌석을 선택해 주세요.";
 
     @Autowired
     private MockMvc mockMvc;
@@ -121,6 +126,128 @@ class CheckinControllerTest {
                 .andExpect(status().is(expectedStatus))
                 .andExpect(jsonPath("$.code").value(code.name()))
                 .andExpect(jsonPath("$.message").value(code.getMessage()));
+    }
+
+    // ---- 체크인 확정 (POST /api/checkin) ----
+
+    @Test
+    @DisplayName("체크인에 성공하면 201과 탑승권을 응답하고 예약번호는 담지 않는다")
+    void checksIn() throws Exception {
+        givenBoardingPass();
+
+        checkin("{\"pnr\":\"ABC123\",\"lastName\":\"KIM\",\"seatId\":37}")
+                .andExpect(status().isCreated())
+                .andExpect(header().string("Content-Type", MediaType.APPLICATION_JSON_VALUE))
+                .andExpect(jsonPath("$.boardingPassNo").value("K7QX2M9RTA"))
+                .andExpect(jsonPath("$.lastName").value("KIM"))
+                .andExpect(jsonPath("$.firstName").value("MINSU"))
+                .andExpect(jsonPath("$.flightNo").value("ZZ101"))
+                .andExpect(jsonPath("$.seatNo").value("7A"))
+                .andExpect(jsonPath("$.gate").value("12"))
+                .andExpect(jsonPath("$.boardingTime").value("2026-11-26T16:30:00"))
+                .andExpect(jsonPath("$.pnr").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("체크인 요청도 예약번호는 공백을 지우고 대문자로, 성은 공백만 지워서 처리한다")
+    void normalizesCheckinInput() throws Exception {
+        givenBoardingPass();
+
+        checkin("{\"pnr\":\" abc123 \",\"lastName\":\" Kim \",\"seatId\":37}").andExpect(status().isCreated());
+
+        verify(checkinService).checkin("ABC123", "Kim", 37L);
+    }
+
+    @ParameterizedTest
+    @DisplayName("좌석을 보내지 않으면 400과 좌석 안내를 응답한다")
+    @ValueSource(strings = {"", ",\"seatId\":null"})
+    void rejectsMissingSeat(String seat) throws Exception {
+        checkin("{\"pnr\":\"ABC123\",\"lastName\":\"KIM\"" + seat + "}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"))
+                .andExpect(jsonPath("$.message").value(SEAT_MESSAGE));
+        verifyNoInteractions(checkinService);
+    }
+
+    @Test
+    @DisplayName("체크인 요청의 예약번호·성 형식도 조회와 같은 규칙으로 검증한다")
+    void validatesCheckinPnrAndLastName() throws Exception {
+        checkin("{\"pnr\":\"ABC12\",\"lastName\":\"김\",\"seatId\":37}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(LAST_NAME_MESSAGE + " " + PNR_MESSAGE));
+        verifyNoInteractions(checkinService);
+    }
+
+    @Test
+    @DisplayName("좌석 ID가 숫자가 아니면 400을 응답한다")
+    void rejectsNonNumericSeat() throws Exception {
+        checkin("{\"pnr\":\"ABC123\",\"lastName\":\"KIM\",\"seatId\":\"7A\"}")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_INPUT"));
+        verifyNoInteractions(checkinService);
+    }
+
+    @ParameterizedTest(name = "{0} → {1}")
+    @DisplayName("체크인 오류를 정해진 상태와 문구로 응답한다")
+    @CsvSource({
+            "RESERVATION_NOT_FOUND, 404",
+            "SEAT_NOT_FOUND, 404",
+            "ALREADY_CHECKED_IN, 409",
+            "SEAT_ALREADY_TAKEN, 409",
+            "CHECKIN_NOT_AVAILABLE, 422",
+            "AIRLINE_ERROR, 502",
+            "AIRLINE_TIMEOUT, 504"
+    })
+    void respondsWithCheckinError(ErrorCode code, int expectedStatus) throws Exception {
+        when(checkinService.checkin(anyString(), anyString(), anyLong())).thenThrow(new BusinessException(code));
+
+        checkin("{\"pnr\":\"ABC123\",\"lastName\":\"KIM\",\"seatId\":37}")
+                .andExpect(status().is(expectedStatus))
+                .andExpect(jsonPath("$.code").value(code.name()))
+                .andExpect(jsonPath("$.message").value(code.getMessage()));
+    }
+
+    // ---- 탑승권 조회 (GET /api/checkin/boarding-passes/{boardingPassNo}) ----
+
+    @Test
+    @DisplayName("탑승권 조회에 성공하면 200과 탑승권을 응답하고 예약번호는 담지 않는다")
+    void returnsBoardingPass() throws Exception {
+        when(checkinService.getBoardingPass("K7QX2M9RTA")).thenReturn(boardingPass());
+
+        mockMvc.perform(get("/api/checkin/boarding-passes/K7QX2M9RTA"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.boardingPassNo").value("K7QX2M9RTA"))
+                .andExpect(jsonPath("$.firstName").value("MINSU"))
+                .andExpect(jsonPath("$.seatNo").value("7A"))
+                .andExpect(jsonPath("$.boardingTime").value("2026-11-26T16:30:00"))
+                .andExpect(jsonPath("$.pnr").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("없는 탑승권 번호면 404와 BOARDING_PASS_NOT_FOUND를 응답한다")
+    void respondsBoardingPassNotFound() throws Exception {
+        when(checkinService.getBoardingPass("NOSUCHPASS"))
+                .thenThrow(new BusinessException(ErrorCode.BOARDING_PASS_NOT_FOUND));
+
+        mockMvc.perform(get("/api/checkin/boarding-passes/NOSUCHPASS"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("BOARDING_PASS_NOT_FOUND"))
+                .andExpect(jsonPath("$.message").value(ErrorCode.BOARDING_PASS_NOT_FOUND.getMessage()));
+    }
+
+    private BoardingPassResponse boardingPass() {
+        return new BoardingPassResponse("K7QX2M9RTA", "KIM", "MINSU", "ZZ101", "ICN", "NRT",
+                LocalDateTime.of(2026, 11, 26, 17, 0), "7A", "12", LocalDateTime.of(2026, 11, 26, 16, 30));
+    }
+
+    private void givenBoardingPass() {
+        when(checkinService.checkin(anyString(), anyString(), anyLong())).thenReturn(boardingPass());
+    }
+
+    private ResultActions checkin(String body) throws Exception {
+        return mockMvc.perform(post("/api/checkin")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body));
     }
 
     private void givenReservation() {

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.airport_kiosk.checkin.mapper.BoardingPassMapper">
+
+    <insert id="insert" parameterType="com.example.airport_kiosk.checkin.vo.BoardingPassVO">
+        INSERT INTO BOARDING_PASS (boarding_pass_no, checkin_id, gate, boarding_time, issued_at)
+        VALUES (#{boardingPassNo}, #{checkinId}, #{gate}, #{boardingTime}, #{issuedAt})
+    </insert>
+
+    <!-- 이름은 CHECKIN에 저장한 값을 쓴다 (항공사 테이블 AL_RESERVATION은 조인하지 않는다) -->
+    <select id="findByBoardingPassNo" resultType="com.example.airport_kiosk.checkin.dto.BoardingPassResponse">
+        SELECT bp.boarding_pass_no, c.last_name, c.first_name,
+               f.flight_no, f.dep_airport, f.arr_airport, f.dep_time,
+               s.seat_no, bp.gate, bp.boarding_time
+        FROM BOARDING_PASS bp
+        JOIN CHECKIN c ON c.checkin_id = bp.checkin_id
+        JOIN SEAT s ON s.seat_id = c.seat_id
+        JOIN FLIGHT f ON f.flight_id = c.flight_id
+        WHERE bp.boarding_pass_no = #{boardingPassNo}
+    </select>
+
+</mapper>

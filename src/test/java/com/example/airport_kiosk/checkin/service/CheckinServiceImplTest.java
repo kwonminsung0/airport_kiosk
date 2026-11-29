@@ -2,13 +2,19 @@ package com.example.airport_kiosk.checkin.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.example.airport_kiosk.airline.client.AirlineClient;
 import com.example.airport_kiosk.airline.client.AirlineReservation;
+import com.example.airport_kiosk.checkin.dto.BoardingPassResponse;
 import com.example.airport_kiosk.checkin.dto.ReservationLookupResponse;
+import com.example.airport_kiosk.checkin.mapper.BoardingPassMapper;
 import com.example.airport_kiosk.checkin.mapper.CheckinMapper;
 import com.example.airport_kiosk.checkin.service.impl.CheckinServiceImpl;
 import com.example.airport_kiosk.common.exception.BusinessException;
@@ -23,6 +29,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 
 class CheckinServiceImplTest {
 
@@ -31,6 +38,8 @@ class CheckinServiceImplTest {
 
     private final AirlineClient airlineClient = mock(AirlineClient.class);
     private final CheckinMapper checkinMapper = mock(CheckinMapper.class);
+    private final CheckinCompletionService checkinCompletionService = mock(CheckinCompletionService.class);
+    private final BoardingPassMapper boardingPassMapper = mock(BoardingPassMapper.class);
     private final CheckinService checkinService = createService(Duration.ofHours(24), Duration.ofHours(1));
 
     @Test
@@ -151,8 +160,105 @@ class CheckinServiceImplTest {
                 "아직 체크인 시작 전입니다. " + expectedTime + "부터(출발 24시간 전) 체크인할 수 있습니다.");
     }
 
+    // ---- 체크인 확정 (POST /api/checkin) ----
+
+    @Test
+    @DisplayName("체크인하면 항공사에서 다시 확인한 예약으로 트랜잭션을 실행하고 발급한 탑승권을 돌려준다")
+    void checksInWithReservationFromAirline() {
+        givenDepartureAt(NOW.plusHours(5));
+        BoardingPassResponse pass = new BoardingPassResponse("K7QX2M9RTA", "KIM", "MINSU", "ZZ101", "ICN", "NRT",
+                NOW.plusHours(5), "7A", "12", NOW.plusHours(5).minusMinutes(30));
+        when(checkinCompletionService.complete(any(), anyLong())).thenReturn("K7QX2M9RTA");
+        when(boardingPassMapper.findByBoardingPassNo("K7QX2M9RTA")).thenReturn(pass);
+
+        BoardingPassResponse response = checkinService.checkin("ABC123", "KIM", 37L);
+
+        assertThat(response).isSameAs(pass);
+        // 화면이 보낸 값이 아니라 항공사가 돌려준 예약(항공편 ID 포함)으로 배정한다
+        ArgumentCaptor<AirlineReservation> captor = ArgumentCaptor.forClass(AirlineReservation.class);
+        verify(checkinCompletionService).complete(captor.capture(), eq(37L));
+        assertThat(captor.getValue().getFlightId()).isEqualTo(1L);
+        assertThat(captor.getValue().getFirstName()).isEqualTo("MINSU");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("체크인할 때 항공사 재확인이 실패하면 그 오류를 전달하고 트랜잭션을 시작하지 않는다")
+    @EnumSource(value = ErrorCode.class, names = {"RESERVATION_NOT_FOUND", "AIRLINE_ERROR", "AIRLINE_TIMEOUT"})
+    void checkinPropagatesAirlineError(ErrorCode errorCode) {
+        when(airlineClient.findReservation("ABC123", "KIM")).thenThrow(new BusinessException(errorCode));
+
+        assertCheckinErrorCode(errorCode);
+        verifyNoInteractions(checkinMapper, checkinCompletionService);
+    }
+
+    @Test
+    @DisplayName("체크인할 때 이미 체크인한 예약이면 ALREADY_CHECKED_IN이고 트랜잭션을 시작하지 않는다")
+    void checkinRejectsAlreadyCheckedIn() {
+        givenDepartureAt(NOW.plusHours(5));
+        when(checkinMapper.countByPnr("ABC123")).thenReturn(1);
+
+        assertCheckinErrorCode(ErrorCode.ALREADY_CHECKED_IN);
+        verifyNoInteractions(checkinCompletionService);
+    }
+
+    @Test
+    @DisplayName("체크인할 때 마감 뒤라도 이미 체크인한 예약이면 시간보다 체크인 여부를 먼저 알린다")
+    void checkinChecksAlreadyCheckedInBeforeTime() {
+        givenDepartureAt(NOW.plusMinutes(30));
+        when(checkinMapper.countByPnr("ABC123")).thenReturn(1);
+
+        assertCheckinErrorCode(ErrorCode.ALREADY_CHECKED_IN);
+    }
+
+    // 조회 화면을 지난 뒤 오래 머물면 그 사이 마감될 수 있어, 체크인할 때 같은 Clock으로 다시 확인한다
+    @ParameterizedTest(name = "출발 {0}초 전")
+    @DisplayName("체크인할 때 체크인 시간 밖이면 CHECKIN_NOT_AVAILABLE이고 트랜잭션을 시작하지 않는다")
+    @ValueSource(longs = {24 * 3600 + 1, 3600 - 1})
+    void checkinRejectsOutsideCheckinTime(long secondsBeforeDeparture) {
+        givenDepartureAt(NOW.plusSeconds(secondsBeforeDeparture));
+
+        assertCheckinErrorCode(ErrorCode.CHECKIN_NOT_AVAILABLE);
+        verifyNoInteractions(checkinCompletionService);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("체크인 트랜잭션의 오류(좌석 없음, 이미 배정, 동시 체크인)를 그대로 전달한다")
+    @EnumSource(value = ErrorCode.class, names = {"SEAT_NOT_FOUND", "SEAT_ALREADY_TAKEN", "ALREADY_CHECKED_IN"})
+    void checkinPropagatesCompletionError(ErrorCode errorCode) {
+        givenDepartureAt(NOW.plusHours(5));
+        when(checkinCompletionService.complete(any(), anyLong())).thenThrow(new BusinessException(errorCode));
+
+        assertCheckinErrorCode(errorCode);
+    }
+
+    // ---- 탑승권 조회 (GET /api/checkin/boarding-passes/{boardingPassNo}) ----
+
+    @Test
+    @DisplayName("탑승권 번호로 탑승권을 조회한다")
+    void returnsBoardingPass() {
+        BoardingPassResponse pass = new BoardingPassResponse("K7QX2M9RTA", "KIM", "MINSU", "ZZ101", "ICN", "NRT",
+                NOW.plusHours(5), "7A", "12", NOW.plusHours(5).minusMinutes(30));
+        when(boardingPassMapper.findByBoardingPassNo("K7QX2M9RTA")).thenReturn(pass);
+
+        assertThat(checkinService.getBoardingPass("K7QX2M9RTA")).isSameAs(pass);
+    }
+
+    @Test
+    @DisplayName("없는 탑승권 번호면 BOARDING_PASS_NOT_FOUND가 발생한다")
+    void throwsBoardingPassNotFound() {
+        assertThatThrownBy(() -> checkinService.getBoardingPass("NOSUCHPASS"))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.BOARDING_PASS_NOT_FOUND));
+    }
+
+    private void assertCheckinErrorCode(ErrorCode expected) {
+        assertThatThrownBy(() -> checkinService.checkin("ABC123", "KIM", 37L))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(expected));
+    }
+
     private CheckinService createService(Duration openBefore, Duration closeBefore) {
-        return new CheckinServiceImpl(airlineClient, checkinMapper,
+        return new CheckinServiceImpl(airlineClient, checkinMapper, checkinCompletionService, boardingPassMapper,
                 Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL), openBefore, closeBefore);
     }
 

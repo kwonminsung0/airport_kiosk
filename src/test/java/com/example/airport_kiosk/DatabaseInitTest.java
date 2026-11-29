@@ -4,12 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Timestamp;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
@@ -24,6 +27,10 @@ class DatabaseInitTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    // 시드의 탑승 시각이 발급 규칙(설정값)과 어긋나면 실패하도록 숫자를 직접 쓰지 않고 설정을 읽는다
+    @Value("${checkin.boarding-before}")
+    private Duration boardingBefore;
+
     @Test
     @DisplayName("테스트는 Oracle 모드의 H2에 연결된다")
     void connectsToH2InOracleMode() throws SQLException {
@@ -36,12 +43,13 @@ class DatabaseInitTest {
     }
 
     @Test
-    @DisplayName("schema.sql과 data.sql이 실행되어 항공편 3건, 예약 8건, 좌석 180개, 체크인 3건이 들어간다")
+    @DisplayName("schema.sql과 data.sql이 실행되어 항공편 3건, 예약 8건, 좌석 180개, 체크인 3건, 탑승권 3건이 들어간다")
     void loadsInitialData() {
         assertThat(count("FLIGHT")).isEqualTo(3);
         assertThat(count("AL_RESERVATION")).isEqualTo(8);
         assertThat(count("SEAT")).isEqualTo(180);
         assertThat(count("CHECKIN")).isEqualTo(3);
+        assertThat(count("BOARDING_PASS")).isEqualTo(3);
     }
 
     @Test
@@ -84,6 +92,29 @@ class DatabaseInitTest {
                         "YZA333 6E ASSIGNED YZA333 ZZ101");
         assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM SEAT WHERE status = 'ASSIGNED'", Integer.class))
                 .isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("시연용 체크인 승객 3명은 탑승권이 있고, 번호 형식·게이트·탑승 시각(checkin.boarding-before)이 발급 규칙과 같다")
+    void seedsBoardingPassesForCheckedInPassengers() {
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
+                SELECT c.pnr, bp.boarding_pass_no, bp.gate, f.gate AS flight_gate,
+                       bp.boarding_time, f.dep_time, bp.issued_at, c.checked_in_at
+                FROM BOARDING_PASS bp
+                JOIN CHECKIN c ON c.checkin_id = bp.checkin_id
+                JOIN FLIGHT f ON f.flight_id = c.flight_id
+                ORDER BY c.pnr
+                """);
+
+        assertThat(rows).extracting(row -> row.get("PNR")).containsExactly("STU111", "VWX222", "YZA333");
+        assertThat(rows).allSatisfy(row -> {
+            // 체크인 때 발급하는 번호와 같은 형식 (헷갈리는 0·O·1·I를 뺀 대문자·숫자 10자)
+            assertThat((String) row.get("BOARDING_PASS_NO")).matches("[2-9A-HJ-NP-Z]{10}");
+            assertThat(row.get("GATE")).isEqualTo(row.get("FLIGHT_GATE"));
+            assertThat(((Timestamp) row.get("BOARDING_TIME")).toLocalDateTime())
+                    .isEqualTo(((Timestamp) row.get("DEP_TIME")).toLocalDateTime().minus(boardingBefore));
+            assertThat(row.get("ISSUED_AT")).isEqualTo(row.get("CHECKED_IN_AT"));
+        });
     }
 
     private int count(String table) {
