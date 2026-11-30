@@ -59,6 +59,13 @@ checkinButton.addEventListener('click', async () => {
             location.replace('/checkin/seat.html');
             return;
         }
+        // 조회한 뒤 다른 곳에서 먼저 체크인한 예약이면, 조회 화면에서 다시 조회해 탑승권을 보게 한다
+        // 서버 문구는 바꾸지 않고 다음 행동 안내만 덧붙인다. 예약 저장값은 조회 화면이 들어올 때 지운다
+        if (response.status === 409 && body.code === 'ALREADY_CHECKED_IN') {
+            saveLookupNotice(body.message + ' 예약번호와 성을 다시 입력하면 탑승권을 볼 수 있습니다.');
+            location.replace('/checkin/lookup.html');
+            return;
+        }
         showMessage(body.message || DEFAULT_ERROR);
     } catch (error) {
         // 서버에 연결할 수 없거나 응답이 JSON이 아닌 경우

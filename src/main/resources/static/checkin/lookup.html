@@ -65,7 +65,13 @@
     <nav class="bar" aria-label="화면 이동">
         <div class="wrap">
             <a class="button-secondary" href="/" data-home>처음으로</a>
-            <a id="next-link" class="button" href="/checkin/seat.html" hidden>다음</a>
+            <div class="bar-actions">
+                <!-- 이미 체크인한 예약 안내. 오류가 아니므로 alert가 아니라 status로 읽게 한다.
+                     status는 내용이 바뀔 때 읽어 주므로 빈 칸으로 두고 JS가 글자를 넣는다 (예약 정보 칸에 두면 1920×1080에서 넘친다) -->
+                <span id="checked-in-notice" class="bar-hint" role="status"></span>
+                <a id="next-link" class="button" href="/checkin/seat.html" hidden>다음</a>
+                <a id="boarding-pass-link" class="button" href="/checkin/boarding-pass.html" hidden>탑승권 보기</a>
+            </div>
         </div>
     </nav>
 
