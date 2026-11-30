@@ -49,7 +49,7 @@ checkinButton.addEventListener('click', async () => {
             return;
         }
         // 고른 사이에 다른 승객이 먼저 체크인한 좌석이면, 고른 좌석을 지우고 좌석 화면에서 배치를 다시 불러오게 한다
-        // 서버 문구는 좌석 화면 위쪽에 한 번만 보여 준다 (common.js)
+        // 서버 문구는 좌석 화면 하단 띠의 안내 자리에 한 번만 보여 준다 (common.js, seat.js)
         if (response.status === 409 && body.code === 'SEAT_ALREADY_TAKEN') {
             delete checkin.seatId;
             delete checkin.seatNo;
