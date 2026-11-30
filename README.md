@@ -83,7 +83,15 @@ Claude Code를 보조 도구로 사용했습니다. 요구사항 정의, 설계 
 2. 탑승권 화면은 이름·구간·편명·출발 시각·좌석·게이트·탑승 시각(출발 30분 전)과 탑승권 번호를 담은 QR을 보여 줍니다. QR 라이브러리를 불러오지 못하면 탑승권 번호 글자만 보여 줍니다.
 3. 키오스크는 여러 승객이 함께 쓰므로 '처음으로'를 누르거나 조회 화면에 들어오면 저장값을 지웁니다. 뒤로 가기로 되살아난 화면은 새로 불러와 이전 승객 정보가 보이지 않게 합니다.
 
-셀프백드랍은 작성 예정입니다.
+### 셀프 백드랍
+
+1. 탑승권 번호를 입력하면(바코드 스캔 대신) 탑승권이 있는지 확인합니다. 탑승권은 체크인 때만 생기므로, 있으면 체크인을 마친 승객입니다. 이미 수하물을 등록했으면 오류가 아니라 태그 번호를 함께 알려 줍니다.
+2. 무게를 입력하면(저울 대신, 0.1~99.9kg) 키오스크 서버가 체크인 때 저장한 예약번호·성으로 가상 항공사 API를 호출해 무료 수하물 허용량을 받고, 호출 결과를 연계 로그에 남깁니다.
+3. 무게가 허용량 이하(같은 무게 포함)면 수하물을 저장하고 숫자 10자리 태그 번호를 발급합니다. 넘으면 저장하지 않고 초과 무게(예: "허용량(23kg)을 2.5kg 초과")와 카운터 문의를 안내합니다.
+4. 수하물은 탑승권당 1개입니다. 이미 등록한 탑승권은 항공사를 부르기 전에 막고, 같은 탑승권으로 동시에 요청해도 DB의 UNIQUE 제약으로 한 번만 저장됩니다.
+5. 항공사 시스템에 오류가 있거나(502) 응답이 늦으면(504) 저장하지 않고, 잠시 후 다시 시도하거나 카운터로 문의하도록 안내합니다.
+
+셀프 백드랍 화면은 작성 예정입니다.
 
 ## ERD
 
@@ -189,6 +197,8 @@ erDiagram
 | GET | /api/checkin/flights/{flightId}/seats | 좌석 배치도 조회 (1A~10F 행 번호 순서). 누가 앉았는지(pnr)는 응답하지 않음 | 주소의 `flightId` | `{ flightId, seatRows, seatCols, seats: [{ seatId, seatNo, status }] }` (status: `AVAILABLE` 선택 가능, `ASSIGNED` 배정됨) | 400 INVALID_INPUT, 404 FLIGHT_NOT_FOUND |
 | POST | /api/checkin | 체크인 확정과 탑승권 발급. 항공사에서 예약을 다시 확인한 뒤(트랜잭션 밖) 좌석 배정·체크인 기록·탑승권 생성을 한 트랜잭션으로 처리. 201 Created | `{ pnr, lastName, seatId }` | `{ boardingPassNo, lastName, firstName, flightNo, depAirport, arrAirport, depTime, seatNo, gate, boardingTime }` (탑승 시각 = 출발 30분 전) | 400 INVALID_INPUT, 404 RESERVATION_NOT_FOUND, 404 SEAT_NOT_FOUND, 409 ALREADY_CHECKED_IN, 409 SEAT_ALREADY_TAKEN, 422 CHECKIN_NOT_AVAILABLE, 502 AIRLINE_ERROR, 504 AIRLINE_TIMEOUT |
 | GET | /api/checkin/boarding-passes/{boardingPassNo} | 탑승권 조회 (탑승권 번호는 짐작하기 어려운 무작위 10자). 예약번호(pnr)는 응답하지 않음 | 주소의 `boardingPassNo` | POST /api/checkin의 응답과 같음 | 404 BOARDING_PASS_NOT_FOUND |
+| POST | /api/bagdrop/boarding-passes/verify | 셀프 백드랍 탑승권 확인 (바코드 스캔 대신 번호 입력). 탑승권이 있으면 체크인을 마친 승객. 이미 수하물을 등록했으면 오류가 아니라 `tagNo`로 알려 줌. 예약번호(pnr)는 응답하지 않음 | `{ boardingPassNo }` (앞뒤 공백 제거·대문자로 정리, 영문·숫자 10자리) | `{ boardingPassNo, lastName, firstName, flightNo, depAirport, arrAirport, depTime, seatNo, tagNo }` (수하물 등록 전이면 `tagNo: null`) | 400 INVALID_INPUT, 404 BOARDING_PASS_NOT_FOUND |
+| POST | /api/bagdrop/baggages | 셀프 백드랍 수하물 등록·태그 발급 (저울 대신 무게 입력, 탑승권당 1개). 무료 수하물 허용량은 체크인 때 저장한 예약번호·성으로 항공사 API에서 받음(트랜잭션 밖). 허용량 이하(같은 무게 포함)면 저장하고 태그 번호(수하물 번호로 만든 숫자 10자리) 발급, 초과하면 저장하지 않음. 201 Created | `{ boardingPassNo, weightKg }` (무게는 0.1~99.9kg, 소수 첫째 자리까지) | `{ tagNo, weightKg, baggageAllowanceKg, lastName, firstName, flightNo, depAirport, arrAirport }` | 400 INVALID_INPUT, 404 BOARDING_PASS_NOT_FOUND, 404 RESERVATION_NOT_FOUND, 409 BAGGAGE_ALREADY_REGISTERED, 422 OVERWEIGHT(초과 무게 안내), 502 AIRLINE_ERROR, 504 AIRLINE_TIMEOUT |
 
 에러 응답 형식은 `{ "code": "RESERVATION_NOT_FOUND", "message": "예약을 찾을 수 없습니다. 예약번호와 성을 확인해 주세요." }`입니다. JSON이 아닌 요청은 415 UNSUPPORTED_MEDIA_TYPE, 예상하지 못한 오류는 500 INTERNAL_ERROR로 응답합니다.
 
