@@ -58,4 +58,12 @@ class BoardingPassMapperTest {
     void returnsNullWhenBoardingPassMissing() {
         assertThat(boardingPassMapper.findByBoardingPassNo("NOSUCHPASS")).isNull();
     }
+
+    @Test
+    @DisplayName("예약번호로 조회하면 그 예약의 탑승권 번호를, 체크인하지 않은 예약이면 null을 돌려준다")
+    void findsBoardingPassNoByPnr() {
+        // data.sql: STU111은 체크인·탑승권 발급 완료, ABC123은 체크인 전
+        assertThat(boardingPassMapper.findBoardingPassNoByPnr("STU111")).isEqualTo("H7KQ3XW2PA");
+        assertThat(boardingPassMapper.findBoardingPassNoByPnr("ABC123")).isNull();
+    }
 }

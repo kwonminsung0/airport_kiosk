@@ -37,7 +37,7 @@ VALUES ('JKL012', 'CHOI', 'SUJIN', (SELECT flight_id FROM FLIGHT WHERE flight_no
 INSERT INTO AL_RESERVATION (pnr, last_name, first_name, flight_id, baggage_allowance_kg)
 VALUES ('MNO345', 'JUNG', 'HANEUL', (SELECT flight_id FROM FLIGHT WHERE flight_no = 'ZZ103'), 23);
 
--- STU111, VWX222, YZA333: 이미 체크인한 승객 (ZZ101 2B·2C·6E 배정됨, 조회하면 409)
+-- STU111, VWX222, YZA333: 이미 체크인한 승객 (ZZ101 2B·2C·6E 배정됨, 조회하면 200 + 탑승권 번호, 체크인 확정을 요청하면 409)
 INSERT INTO AL_RESERVATION (pnr, last_name, first_name, flight_id, baggage_allowance_kg)
 VALUES ('STU111', 'YOON', 'SEOYEON', (SELECT flight_id FROM FLIGHT WHERE flight_no = 'ZZ101'), 23);
 

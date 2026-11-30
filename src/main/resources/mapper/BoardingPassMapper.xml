@@ -19,4 +19,13 @@
         WHERE bp.boarding_pass_no = #{boardingPassNo}
     </select>
 
+    <!-- 체크인 기록과 탑승권은 한 트랜잭션에서 함께 생기므로, 탑승권 번호가 있으면 체크인한 예약이다.
+         CHECKIN의 UNIQUE(pnr)와 BOARDING_PASS의 UNIQUE(checkin_id)로 결과는 최대 1행이다 -->
+    <select id="findBoardingPassNoByPnr" resultType="string">
+        SELECT bp.boarding_pass_no
+        FROM BOARDING_PASS bp
+        JOIN CHECKIN c ON c.checkin_id = bp.checkin_id
+        WHERE c.pnr = #{pnr}
+    </select>
+
 </mapper>
