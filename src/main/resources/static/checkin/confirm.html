@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>체크인 확인</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body class="has-bar">
+    <header class="top">
+        <div class="wrap">
+            <span class="logo">
+                <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="currentColor" transform="rotate(45 24 24)" d="M24 3c1.9 0 3 2.2 3 5v11l16 9v4l-16-5v10l5 4v3l-8-2-8 2v-3l5-4V27l-16 5v-4l16-9V8c0-2.8 1.1-5 3-5z"/></svg>
+                <span class="logo-ko">셀프 체크인</span>
+                <span class="logo-dot">·</span>
+                <span class="logo-en">Self Check-in</span>
+            </span>
+            <ol class="steps" aria-label="진행 단계">
+                <li><span class="step-no">1</span>예약 조회</li>
+                <li class="step-line" aria-hidden="true"></li>
+                <li class="current" aria-current="step"><span class="step-no">2</span>좌석 선택</li>
+                <li class="step-line" aria-hidden="true"></li>
+                <li><span class="step-no">3</span>탑승권</li>
+            </ol>
+        </div>
+    </header>
+
+    <main class="wrap">
+        <h1>선택한 좌석으로 체크인할까요?</h1>
+        <p id="message" class="message" role="alert" hidden></p>
+
+        <div class="columns">
+            <section class="confirm-seat">
+                <h2>선택한 좌석</h2>
+                <p class="seat-big"><strong id="confirm-seat-no"></strong><span id="confirm-seat-kind"></span></p>
+                <p class="notice-box">체크인하면 좌석을 바꿀 수 없습니다.</p>
+                <p>좌석과 오른쪽 예약 정보를 확인한 뒤 <b>체크인하기</b>를 눌러 주세요. 좌석을 바꾸려면 <b>좌석 다시 고르기</b>를 눌러 주세요.</p>
+            </section>
+
+            <aside class="summary">
+                <h2>예약 정보</h2>
+                <dl>
+                    <dt>예약번호</dt><dd id="confirm-pnr"></dd>
+                    <dt>이름</dt><dd id="confirm-name"></dd>
+                    <dt>편명</dt><dd id="confirm-flight-no"></dd>
+                    <dt>구간</dt><dd id="confirm-route"></dd>
+                    <dt>출발 시각</dt><dd id="confirm-dep-time"></dd>
+                </dl>
+            </aside>
+        </div>
+    </main>
+
+    <nav class="bar" aria-label="화면 이동">
+        <div class="wrap">
+            <a class="button-secondary" href="/" data-home>처음으로</a>
+            <div class="bar-actions">
+                <a id="repick-link" class="button-secondary" href="/checkin/seat.html">좌석 다시 고르기</a>
+                <button id="checkin-button" class="button" type="button">체크인하기</button>
+            </div>
+        </div>
+    </nav>
+
+    <script src="/js/common.js"></script>
+    <script src="/js/confirm.js"></script>
+</body>
+</html>

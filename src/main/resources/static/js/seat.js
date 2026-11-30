@@ -2,11 +2,11 @@ const DEFAULT_ERROR = '일시적인 오류가 발생했습니다. 잠시 후 다
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 const message = document.getElementById('message');
-const notice = document.getElementById('notice');
 const fuselage = document.getElementById('fuselage');
 const seatMap = document.getElementById('seat-map');
 const nextButton = document.getElementById('next-button');
 const nextHint = document.getElementById('next-hint');
+const barError = document.getElementById('bar-error');
 
 // 조회 화면에서 저장한 예약 정보 (common.js). 없으면 조회부터 다시 한다
 const checkin = loadCheckin();
@@ -17,6 +17,14 @@ if (checkin === null) {
     location.replace('/checkin/lookup.html');
 } else {
     showReservation();
+    // 확정 화면에서 좌석이 먼저 배정돼 돌아온 경우, 서버 문구를 한 번 보여 준다 (common.js)
+    // 위쪽 오류 줄을 더하면 1920 화면에서 좌석 배치가 하단 띠에 가려지므로, 하단 띠의 안내 자리에 보여 준다
+    const seatNotice = takeSeatNotice();
+    if (seatNotice !== null) {
+        barError.textContent = seatNotice;
+        barError.hidden = false;
+        nextHint.hidden = true;
+    }
     loadSeats();
 }
 
@@ -157,18 +165,19 @@ seatMap.addEventListener('click', (event) => {
     setText('picked-kind', button.dataset.kind + ' 좌석');
     nextButton.disabled = false;
     nextHint.hidden = true;
-    notice.hidden = true;
+    barError.hidden = true; // 새 좌석을 고르면 이전 오류 문구는 지운다
 });
 
-// 고른 좌석 번호(seatId)를 저장한다. 체크인 확정 화면은 4단계에서 만든다
+// 고른 좌석을 저장하고 체크인 확정 화면으로 간다. 좌석 번호와 종류는 확정 화면에 보여 줄 값이다
 nextButton.addEventListener('click', () => {
     if (selectedSeat === null) {
         return;
     }
     checkin.seatId = Number(selectedSeat.dataset.seatId);
+    checkin.seatNo = selectedSeat.dataset.seatNo;
+    checkin.seatKind = selectedSeat.dataset.kind;
     saveCheckin(checkin);
-    notice.textContent = selectedSeat.dataset.seatNo + ' 좌석을 골랐습니다. 확정은 다음 단계에서 이어집니다.';
-    notice.hidden = false;
+    location.href = '/checkin/confirm.html';
 });
 
 // innerHTML 대신 textContent를 사용해 값이 HTML로 실행되지 않게 한다

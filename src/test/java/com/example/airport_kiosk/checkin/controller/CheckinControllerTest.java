@@ -1,5 +1,6 @@
 package com.example.airport_kiosk.checkin.controller;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
@@ -52,7 +53,22 @@ class CheckinControllerTest {
                 .andExpect(jsonPath("$.pnr").value("ABC123"))
                 .andExpect(jsonPath("$.firstName").value("MINSU"))
                 .andExpect(jsonPath("$.flightNo").value("ZZ101"))
-                .andExpect(jsonPath("$.depTime").value("2026-11-26T17:00:00"));
+                .andExpect(jsonPath("$.depTime").value("2026-11-26T17:00:00"))
+                .andExpect(jsonPath("$.checkedIn").value(false))
+                .andExpect(jsonPath("$.boardingPassNo").value(nullValue()));
+    }
+
+    @Test
+    @DisplayName("이미 체크인한 예약을 조회하면 오류가 아니라 200과 체크인 여부·탑승권 번호를 응답한다")
+    void returnsCheckedInReservation() throws Exception {
+        when(checkinService.lookupReservation(anyString(), anyString())).thenReturn(new ReservationLookupResponse(
+                "STU111", "YOON", "SEOYEON", 1L, "ZZ101", "ICN", "NRT", LocalDateTime.of(2026, 11, 26, 17, 0), "12",
+                true, "H7KQ3XW2PA"));
+
+        lookup("{\"pnr\":\"STU111\",\"lastName\":\"YOON\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.checkedIn").value(true))
+                .andExpect(jsonPath("$.boardingPassNo").value("H7KQ3XW2PA"));
     }
 
     @Test
@@ -114,7 +130,6 @@ class CheckinControllerTest {
     @DisplayName("서비스의 오류를 정해진 상태와 문구로 응답한다")
     @CsvSource({
             "RESERVATION_NOT_FOUND, 404",
-            "ALREADY_CHECKED_IN, 409",
             "CHECKIN_NOT_AVAILABLE, 422",
             "AIRLINE_ERROR, 502",
             "AIRLINE_TIMEOUT, 504"
@@ -252,7 +267,8 @@ class CheckinControllerTest {
 
     private void givenReservation() {
         when(checkinService.lookupReservation(anyString(), anyString())).thenReturn(new ReservationLookupResponse(
-                "ABC123", "KIM", "MINSU", 1L, "ZZ101", "ICN", "NRT", LocalDateTime.of(2026, 11, 26, 17, 0), "12"));
+                "ABC123", "KIM", "MINSU", 1L, "ZZ101", "ICN", "NRT", LocalDateTime.of(2026, 11, 26, 17, 0), "12",
+                false, null));
     }
 
     private ResultActions lookup(String body) throws Exception {

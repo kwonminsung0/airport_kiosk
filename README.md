@@ -61,10 +61,29 @@ Claude Code를 보조 도구로 사용했습니다. 요구사항 정의, 설계 
 
 1. 시작 화면에서 [셀프체크인]을 누르고 예약번호와 영문 성을 입력합니다.
 2. 키오스크 서버가 가상 항공사 API를 HTTP로 호출해 예약과 항공편을 확인하고, 호출 결과를 연계 로그에 남깁니다.
-3. 이미 체크인했는지, 체크인 가능 시간(출발 24시간 전 ~ 1시간 전)인지 차례로 확인합니다.
-4. 체크인할 수 있으면 예약 정보를 보여 줍니다. 체크인 시작 전이면 시작 시각을, 마감 후면 항공사 카운터 문의를 안내합니다.
+3. 이미 체크인했는지 확인합니다. 이미 체크인한 예약은 오류가 아니라 상태로 보고, 체크인 가능 시간을 확인하지 않고 기존 탑승권 번호를 돌려줍니다.
+   체크인 전이면 체크인 가능 시간(출발 24시간 전 ~ 1시간 전)인지 확인합니다.
+4. 체크인할 수 있으면 예약 정보를 보여 줍니다. 이미 체크인한 예약이면 안내와 [탑승권 보기]를 보여 주고, 누르면 발급된 탑승권 화면으로 이동합니다. 체크인 시작 전이면 시작 시각을, 마감 후면 항공사 카운터 문의를 안내합니다.
 
-좌석 선택, 탑승권 발급, 셀프백드랍은 작성 예정입니다.
+### 좌석 선택
+
+1. 예약 조회 화면에서 '다음'을 누르면 항공편의 좌석 배치도를 불러옵니다. 이미 배정된 좌석은 고를 수 없습니다.
+2. 좌석을 고르면 '다음'이 켜지고, 누르면 확정 화면으로 이동합니다.
+
+### 체크인 확정
+
+1. 확정 화면에서 고른 좌석과 예약 정보를 확인하고 [체크인하기]를 누릅니다. 응답을 기다리는 동안 버튼을 끄고 이동 링크를 숨겨 두 번 요청하지 않게 합니다.
+2. 서버는 항공사에서 예약을 다시 확인한 뒤(트랜잭션 밖), 좌석 배정·체크인 기록·탑승권 생성을 한 트랜잭션으로 처리합니다.
+3. 그사이 다른 승객이 같은 좌석을 먼저 배정받았으면(409 SEAT_ALREADY_TAKEN) 좌석 화면으로 돌아가 배치를 다시 불러오고, 안내를 하단 띠에 한 번 보여 줍니다.
+4. 그사이 다른 곳에서 체크인했으면(409 ALREADY_CHECKED_IN) 조회 화면으로 돌아가, 다시 조회하면 탑승권을 볼 수 있다고 안내합니다.
+
+### 탑승권
+
+1. 체크인이 끝나면 예약 저장값을 지우고 탑승권 번호만 남긴 뒤 탑승권 화면으로 이동합니다. 확정 화면은 방문 기록에서 빠지므로 뒤로 가기로 다시 체크인할 수 없습니다.
+2. 탑승권 화면은 이름·구간·편명·출발 시각·좌석·게이트·탑승 시각(출발 30분 전)과 탑승권 번호를 담은 QR을 보여 줍니다. QR 라이브러리를 불러오지 못하면 탑승권 번호 글자만 보여 줍니다.
+3. 키오스크는 여러 승객이 함께 쓰므로 '처음으로'를 누르거나 조회 화면에 들어오면 저장값을 지웁니다. 뒤로 가기로 되살아난 화면은 새로 불러와 이전 승객 정보가 보이지 않게 합니다.
+
+셀프백드랍은 작성 예정입니다.
 
 ## ERD
 
@@ -166,7 +185,7 @@ erDiagram
 
 | 메서드 | 주소 | 설명 | 요청 | 응답 | 에러 |
 |---|---|---|---|---|---|
-| POST | /api/checkin/reservations/lookup | 예약 조회와 체크인 가능 여부 확인 (출발 24시간 전 ~ 1시간 전) | `{ pnr, lastName }` | `{ pnr, lastName, firstName, flightId, flightNo, depAirport, arrAirport, depTime, gate }` | 400 INVALID_INPUT, 404 RESERVATION_NOT_FOUND, 409 ALREADY_CHECKED_IN, 422 CHECKIN_NOT_AVAILABLE, 502 AIRLINE_ERROR, 504 AIRLINE_TIMEOUT |
+| POST | /api/checkin/reservations/lookup | 예약 조회와 체크인 가능 여부 확인 (출발 24시간 전 ~ 1시간 전). 이미 체크인한 예약은 오류가 아니라 200 + `checkedIn: true`와 탑승권 번호로 응답하고, 체크인 가능 시간은 확인하지 않음 | `{ pnr, lastName }` | `{ pnr, lastName, firstName, flightId, flightNo, depAirport, arrAirport, depTime, gate, checkedIn, boardingPassNo }` (체크인 전이면 `checkedIn: false`, `boardingPassNo: null`) | 400 INVALID_INPUT, 404 RESERVATION_NOT_FOUND, 422 CHECKIN_NOT_AVAILABLE, 502 AIRLINE_ERROR, 504 AIRLINE_TIMEOUT |
 | GET | /api/checkin/flights/{flightId}/seats | 좌석 배치도 조회 (1A~10F 행 번호 순서). 누가 앉았는지(pnr)는 응답하지 않음 | 주소의 `flightId` | `{ flightId, seatRows, seatCols, seats: [{ seatId, seatNo, status }] }` (status: `AVAILABLE` 선택 가능, `ASSIGNED` 배정됨) | 400 INVALID_INPUT, 404 FLIGHT_NOT_FOUND |
 | POST | /api/checkin | 체크인 확정과 탑승권 발급. 항공사에서 예약을 다시 확인한 뒤(트랜잭션 밖) 좌석 배정·체크인 기록·탑승권 생성을 한 트랜잭션으로 처리. 201 Created | `{ pnr, lastName, seatId }` | `{ boardingPassNo, lastName, firstName, flightNo, depAirport, arrAirport, depTime, seatNo, gate, boardingTime }` (탑승 시각 = 출발 30분 전) | 400 INVALID_INPUT, 404 RESERVATION_NOT_FOUND, 404 SEAT_NOT_FOUND, 409 ALREADY_CHECKED_IN, 409 SEAT_ALREADY_TAKEN, 422 CHECKIN_NOT_AVAILABLE, 502 AIRLINE_ERROR, 504 AIRLINE_TIMEOUT |
 | GET | /api/checkin/boarding-passes/{boardingPassNo} | 탑승권 조회 (탑승권 번호는 짐작하기 어려운 무작위 10자). 예약번호(pnr)는 응답하지 않음 | 주소의 `boardingPassNo` | POST /api/checkin의 응답과 같음 | 404 BOARDING_PASS_NOT_FOUND |

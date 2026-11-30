@@ -28,7 +28,65 @@ function clearCheckin() {
     sessionStorage.removeItem(CHECKIN_KEY);
 }
 
-// 하단 띠의 '처음으로'(data-home)를 누르면 저장값을 지운 뒤 시작 화면으로 간다
+// 체크인이 끝난 뒤 탑승권 화면이 조회할 탑승권 번호 (예약 저장값과 다른 키)
+// 탑승권 번호로 이름이 조회되므로 주소에 넣지 않고, 처음으로를 누를 때와 조회 화면에 들어올 때 지운다
+const BOARDING_PASS_KEY = 'boardingPassNo';
+
+function saveBoardingPassNo(boardingPassNo) {
+    sessionStorage.setItem(BOARDING_PASS_KEY, boardingPassNo);
+}
+
+// 저장값이 없으면 null
+function loadBoardingPassNo() {
+    return sessionStorage.getItem(BOARDING_PASS_KEY);
+}
+
+function clearBoardingPassNo() {
+    sessionStorage.removeItem(BOARDING_PASS_KEY);
+}
+
+// 확정 화면에서 좌석이 먼저 배정됐을 때(409) 좌석 화면에 한 번만 보여 줄 서버 문구
+// 좌석 화면이 읽자마자 지워서, 새로 고침하거나 다시 들어오면 보이지 않는다
+const SEAT_NOTICE_KEY = 'seatNotice';
+
+function saveSeatNotice(text) {
+    sessionStorage.setItem(SEAT_NOTICE_KEY, text);
+}
+
+// 읽고 바로 지운다. 없으면 null
+function takeSeatNotice() {
+    const text = sessionStorage.getItem(SEAT_NOTICE_KEY);
+    sessionStorage.removeItem(SEAT_NOTICE_KEY);
+    return text;
+}
+
+// 확정 화면에서 이미 체크인한 예약이었을 때(409) 조회 화면에 한 번만 보여 줄 문구
+// 조회 화면이 읽자마자 지워서, 새로 고침하거나 다시 들어오면 보이지 않는다
+const LOOKUP_NOTICE_KEY = 'lookupNotice';
+
+function saveLookupNotice(text) {
+    sessionStorage.setItem(LOOKUP_NOTICE_KEY, text);
+}
+
+// 읽고 바로 지운다. 없으면 null
+function takeLookupNotice() {
+    const text = sessionStorage.getItem(LOOKUP_NOTICE_KEY);
+    sessionStorage.removeItem(LOOKUP_NOTICE_KEY);
+    return text;
+}
+
+// 하단 띠의 '처음으로'(data-home)를 누르면 저장값을 모두 지운 뒤 시작 화면으로 간다
 document.querySelectorAll('[data-home]').forEach((link) => {
-    link.addEventListener('click', clearCheckin);
+    link.addEventListener('click', () => {
+        clearCheckin();
+        clearBoardingPassNo();
+    });
+});
+
+// 브라우저는 떠난 화면을 JS 상태까지 얼려 두었다가(bfcache) 뒤로 가기에 그대로 되살린다.
+// 되살아난 화면은 위의 저장값 확인과 삭제가 다시 돌지 않아 이전 승객의 이름이 보이므로, 새로 불러와 처음부터 다시 확인하게 한다
+window.addEventListener('pageshow', (event) => {
+    if (event.persisted) {
+        location.reload();
+    }
 });

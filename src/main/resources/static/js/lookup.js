@@ -5,17 +5,29 @@ const button = document.getElementById('lookup-button');
 const message = document.getElementById('message');
 const result = document.getElementById('result');
 const nextLink = document.getElementById('next-link');
+const boardingPassLink = document.getElementById('boarding-pass-link');
+const checkedInNotice = document.getElementById('checked-in-notice');
+
+// 확정 화면에서 이미 체크인한 예약이라 돌아왔으면 그 안내를 한 번 보여 준다 (common.js)
+const lookupNotice = takeLookupNotice();
+if (lookupNotice !== null) {
+    showMessage(lookupNotice);
+}
 
 // 조회 화면에 들어오면 이전 승객의 저장값을 지운다 (common.js)
 clearCheckin();
+clearBoardingPassNo();
 
 form.addEventListener('submit', async (event) => {
     event.preventDefault(); // 페이지가 새로고침되지 않게 한다
     hideMessage();
     result.hidden = true;
-    // 다시 조회하면 이전 조회 결과를 지우고 '다음'을 숨긴다. 조회에 실패하면 이 상태 그대로 남는다
+    // 다시 조회하면 이전 조회 결과를 지우고 '다음'과 '탑승권 보기'를 숨긴다. 조회에 실패하면 이 상태 그대로 남는다
     clearCheckin();
+    clearBoardingPassNo();
     nextLink.hidden = true;
+    boardingPassLink.hidden = true;
+    checkedInNotice.textContent = '';
     button.disabled = true; // 응답을 기다리는 동안 두 번 누르지 못하게 한다
 
     try {
@@ -49,6 +61,15 @@ function showReservation(reservation) {
     setText('result-dep-time', formatDateTime(reservation.depTime)); // common.js
     setText('result-gate', reservation.gate);
     result.hidden = false;
+
+    // 이미 체크인한 예약이면 좌석 선택으로 가지 않고 발급된 탑승권을 보여 준다.
+    // 탑승권 화면은 번호만 쓰므로 예약 저장값은 만들지 않는다
+    if (reservation.checkedIn) {
+        saveBoardingPassNo(reservation.boardingPassNo);
+        checkedInNotice.textContent = '이미 체크인한 예약입니다';
+        boardingPassLink.hidden = false;
+        return;
+    }
 
     // 좌석 화면(표시·좌석 조회)과 4단계 체크인 요청에 쓰는 값만 저장한다
     saveCheckin({

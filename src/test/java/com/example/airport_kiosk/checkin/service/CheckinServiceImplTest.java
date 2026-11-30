@@ -58,34 +58,48 @@ class CheckinServiceImplTest {
         assertThat(response.getArrAirport()).isEqualTo("NRT");
         assertThat(response.getDepTime()).isEqualTo(NOW.plusHours(5));
         assertThat(response.getGate()).isEqualTo("12");
+        assertThat(response.isCheckedIn()).isFalse();
+        assertThat(response.getBoardingPassNo()).isNull();
+        // 조회는 탑승권 번호로 체크인 여부를 판단한다 (체크인 기록 수는 체크인 확정 때만 센다)
+        verifyNoInteractions(checkinMapper);
     }
 
     @ParameterizedTest(name = "{0}")
-    @DisplayName("항공사 조회가 실패하면 그 오류를 전달하고 체크인 기록은 조회하지 않는다")
+    @DisplayName("항공사 조회가 실패하면 그 오류를 전달하고 체크인 여부는 조회하지 않는다")
     @EnumSource(value = ErrorCode.class, names = {"RESERVATION_NOT_FOUND", "AIRLINE_ERROR", "AIRLINE_TIMEOUT"})
     void propagatesAirlineError(ErrorCode errorCode) {
         when(airlineClient.findReservation("ABC123", "KIM")).thenThrow(new BusinessException(errorCode));
 
         assertErrorCode(errorCode);
+        verifyNoInteractions(checkinMapper, boardingPassMapper);
+    }
+
+    @Test
+    @DisplayName("이미 체크인한 예약이면 오류 대신 checkedIn=true와 탑승권 번호를 예약 정보와 함께 돌려준다")
+    void returnsBoardingPassNoWhenAlreadyCheckedIn() {
+        givenDepartureAt(NOW.plusHours(5));
+        when(boardingPassMapper.findBoardingPassNoByPnr("ABC123")).thenReturn("H7KQ3XW2PA");
+
+        ReservationLookupResponse response = checkinService.lookupReservation("ABC123", "KIM");
+
+        assertThat(response.isCheckedIn()).isTrue();
+        assertThat(response.getBoardingPassNo()).isEqualTo("H7KQ3XW2PA");
+        assertThat(response.getFlightNo()).isEqualTo("ZZ101");
         verifyNoInteractions(checkinMapper);
     }
 
-    @Test
-    @DisplayName("이미 체크인한 예약이면 ALREADY_CHECKED_IN이 발생한다")
-    void throwsAlreadyCheckedIn() {
-        givenDepartureAt(NOW.plusHours(5));
-        when(checkinMapper.countByPnr("ABC123")).thenReturn(1);
+    // 탑승권을 이미 받은 승객에게 "체크인 시간이 아닙니다"라고 안내하지 않는다
+    @ParameterizedTest(name = "출발 {0}초 전")
+    @DisplayName("체크인 시작 전이나 마감 뒤라도 이미 체크인한 예약이면 시간 확인 없이 탑승권 번호를 돌려준다")
+    @ValueSource(longs = {24 * 3600 + 1, 1800, -3600})
+    void skipsCheckinTimeWhenAlreadyCheckedIn(long secondsBeforeDeparture) {
+        givenDepartureAt(NOW.plusSeconds(secondsBeforeDeparture));
+        when(boardingPassMapper.findBoardingPassNoByPnr("ABC123")).thenReturn("H7KQ3XW2PA");
 
-        assertErrorCode(ErrorCode.ALREADY_CHECKED_IN);
-    }
+        ReservationLookupResponse response = checkinService.lookupReservation("ABC123", "KIM");
 
-    @Test
-    @DisplayName("체크인이 마감된 뒤에도 이미 체크인한 예약이면 ALREADY_CHECKED_IN이 발생한다")
-    void throwsAlreadyCheckedInEvenAfterClosed() {
-        givenDepartureAt(NOW.plusMinutes(30));
-        when(checkinMapper.countByPnr("ABC123")).thenReturn(1);
-
-        assertErrorCode(ErrorCode.ALREADY_CHECKED_IN);
+        assertThat(response.isCheckedIn()).isTrue();
+        assertThat(response.getBoardingPassNo()).isEqualTo("H7KQ3XW2PA");
     }
 
     @ParameterizedTest(name = "출발 {0}초 전")

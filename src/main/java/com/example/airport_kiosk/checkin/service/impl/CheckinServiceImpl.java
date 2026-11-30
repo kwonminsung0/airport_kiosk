@@ -49,9 +49,18 @@ public class CheckinServiceImpl implements CheckinService {
         this.closeBefore = closeBefore;
     }
 
+    // 확인 순서: 항공사에서 예약번호·성 확인 → 이미 체크인했는지 → 체크인 가능 시간
+    // 이미 체크인했으면 오류가 아니라 상태로 보고 탑승권 번호를 돌려준다. 시간은 확인하지 않는다
+    // (탑승권을 이미 받은 승객에게 "체크인 시간이 아닙니다"라고 안내하면 체크인이 안 된 줄 알 수 있다)
     @Override
     public ReservationLookupResponse lookupReservation(String pnr, String lastName) {
-        return ReservationLookupResponse.from(findCheckinableReservation(pnr, lastName));
+        AirlineReservation reservation = airlineClient.findReservation(pnr, lastName);
+        String boardingPassNo = boardingPassMapper.findBoardingPassNoByPnr(pnr);
+        if (boardingPassNo != null) {
+            return ReservationLookupResponse.from(reservation, boardingPassNo);
+        }
+        validateCheckinTime(reservation.getDepTime());
+        return ReservationLookupResponse.from(reservation, null);
     }
 
     // 조회 화면을 지난 뒤 시간이 흘렀거나 다른 곳에서 체크인했을 수 있어, 조회와 같은 확인을 다시 한다
@@ -72,8 +81,8 @@ public class CheckinServiceImpl implements CheckinService {
         return boardingPass;
     }
 
-    // 확인 순서: 항공사에서 예약번호·성 확인 → 이미 체크인했는지 → 체크인 가능 시간
-    // 성까지 맞아야 체크인 상태를 알려 주고(예약번호만으로 상태가 드러나지 않게),
+    // 체크인 확정 때의 확인 순서: 항공사에서 예약번호·성 확인 → 이미 체크인했는지(409) → 체크인 가능 시간
+    // 성까지 맞아야 체크인 상태를 알려 주고(예약번호만으로 상태가 드러나지 않게, 조회도 같다),
     // 이미 체크인한 승객에게는 시간 안내보다 체크인 여부를 먼저 알린다
     private AirlineReservation findCheckinableReservation(String pnr, String lastName) {
         AirlineReservation reservation = airlineClient.findReservation(pnr, lastName);
