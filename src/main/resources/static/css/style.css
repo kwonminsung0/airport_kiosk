@@ -809,3 +809,30 @@ input:focus {
 .qr-fallback {
     font-weight: 700;
 }
+
+/* ---------- 수하물 태그 화면 ---------- */
+/* 왼쪽(3): 승객·항공편·무게 카드(탑승권 카드와 같은 모양), 오른쪽(2): 태그 번호 */
+.tag-panel {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-4);
+    border-radius: var(--radius);
+    background: var(--color-panel);
+    text-align: center;
+    word-break: keep-all;
+}
+
+.tag-panel p {
+    margin: 0;
+}
+
+/* 승객이 태그와 맞춰 볼 번호라 가장 크게, 숫자 사이를 띄워 읽기 쉽게 한다 */
+.tag-no {
+    color: var(--color-primary);
+    font-size: var(--text-lg);
+    font-weight: 800;
+    letter-spacing: 0.08em;
+}
