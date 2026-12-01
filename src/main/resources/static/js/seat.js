@@ -57,7 +57,9 @@ function drawSeatMap(seatMapResponse) {
     const rows = seatMapResponse.seatRows;
     const cols = seatMapResponse.seatCols;
     const aisle = Math.floor(cols / 2); // 통로 위치는 데이터에 없고 열 수의 가운데로 계산한다 (6열이면 C와 D 사이)
-    const letters = 'ABCDEFGHIJ'.slice(0, cols).split(''); // 열 문자는 data.sql과 같이 A부터 차례로
+    // 열 문자는 서버가 준 좌석 번호(예: 12A)의 끝 글자에서 꺼낸다.
+    // A부터 차례라고 가정하면, 문자를 건너뛰는 배치(예: I 없음)에서 좌석이 배치도 밖으로 그려진다
+    const letters = [...new Set(seatMapResponse.seats.map((seat) => seat.seatNo.slice(-1)))].sort();
 
     // 화면 줄 번호: 위에서부터 마지막 열 … 통로 오른쪽 열, 통로 줄, 통로 왼쪽 열 … A
     const lineOf = (index) => (index >= aisle ? cols - index : cols - index + 1);
