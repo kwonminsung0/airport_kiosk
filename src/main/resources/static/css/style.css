@@ -265,24 +265,6 @@ button:focus-visible {
     color: var(--color-muted);
 }
 
-.service:disabled {
-    border-color: var(--color-panel);
-    background: var(--color-panel);
-}
-
-.service:disabled .service-name {
-    color: var(--color-muted);
-}
-
-.badge {
-    align-self: flex-start;
-    padding: var(--space-1) var(--space-3);
-    border-radius: 999px;
-    background: var(--color-badge);
-    color: var(--color-muted);
-    font-weight: 700;
-}
-
 /* 오류 안내: 아래 2단 영역과 같은 너비의 한 줄 띠 */
 .message {
     margin: 0 0 var(--space-4);

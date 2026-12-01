@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>탑승권 확인</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body class="has-bar">
+    <header class="top">
+        <div class="wrap">
+            <span class="logo">
+                <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="currentColor" transform="rotate(45 24 24)" d="M24 3c1.9 0 3 2.2 3 5v11l16 9v4l-16-5v10l5 4v3l-8-2-8 2v-3l5-4V27l-16 5v-4l16-9V8c0-2.8 1.1-5 3-5z"/></svg>
+                <span class="logo-ko">셀프 백드랍</span>
+                <span class="logo-dot">·</span>
+                <span class="logo-en">Self Bag Drop</span>
+            </span>
+            <ol class="steps" aria-label="진행 단계">
+                <li class="current" aria-current="step"><span class="step-no">1</span>탑승권 확인</li>
+                <li class="step-line" aria-hidden="true"></li>
+                <li><span class="step-no">2</span>무게 입력</li>
+                <li class="step-line" aria-hidden="true"></li>
+                <li><span class="step-no">3</span>수하물 태그</li>
+            </ol>
+        </div>
+    </header>
+
+    <main class="wrap">
+        <h1>탑승권 확인</h1>
+        <p id="message" class="message" role="alert" hidden></p>
+
+        <div class="columns">
+            <form id="verify-form" autocomplete="off">
+                <label for="boarding-pass-no">탑승권 번호 (영문·숫자 10자리)</label>
+                <input id="boarding-pass-no" type="text">
+                <button id="verify-button" class="button" type="submit">확인</button>
+            </form>
+
+            <div class="side">
+                <section id="result" class="result" hidden>
+                    <h2>탑승권 정보</h2>
+                    <dl>
+                        <dt>이름</dt><dd id="result-name"></dd>
+                        <dt>편명</dt><dd id="result-flight-no"></dd>
+                        <dt>구간</dt><dd id="result-route"></dd>
+                        <dt>출발 시각</dt><dd id="result-dep-time"></dd>
+                        <dt>좌석</dt><dd id="result-seat"></dd>
+                    </dl>
+                </section>
+                <aside class="guide">
+                    <h2>입력 안내</h2>
+                    <p>탑승권 번호는 탑승권의 QR 코드 아래에 있는 영문·숫자 10자리입니다.</p>
+                    <p class="example">예) K3M8Q2TX7A</p>
+                    <p>셀프 체크인을 마친 승객만 수하물을 맡길 수 있습니다.</p>
+                </aside>
+            </div>
+        </div>
+
+    </main>
+
+    <nav class="bar" aria-label="화면 이동">
+        <div class="wrap">
+            <a class="button-secondary" href="/" data-home>처음으로</a>
+            <div class="bar-actions">
+                <!-- 이미 수하물을 등록한 탑승권 안내. 오류가 아니므로 alert가 아니라 status로 읽게 한다.
+                     status는 내용이 바뀔 때 읽어 주므로 빈 칸으로 두고 JS가 글자를 넣는다 (탑승권 정보 칸에 두면 1920×1080에서 넘친다) -->
+                <span id="registered-notice" class="bar-hint" role="status"></span>
+                <a id="next-link" class="button" href="/bagdrop/weight.html" hidden>다음</a>
+                <a id="tag-link" class="button" href="/bagdrop/tag.html" hidden>태그 보기</a>
+            </div>
+        </div>
+    </nav>
+
+    <script src="/js/common.js"></script>
+    <script src="/js/bagdrop-verify.js"></script>
+</body>
+</html>
