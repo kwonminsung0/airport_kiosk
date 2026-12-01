@@ -30,7 +30,7 @@ class StaticPageTest {
 
     @ParameterizedTest
     @DisplayName("화면에 필요한 파일을 제공한다")
-    @ValueSource(strings = {"/index.html", "/checkin/lookup.html", "/checkin/seat.html", "/checkin/confirm.html", "/checkin/boarding-pass.html", "/js/lookup.js", "/js/common.js", "/js/seat.js", "/js/confirm.js", "/js/boarding-pass.js", "/css/style.css", "/favicon.svg"})
+    @ValueSource(strings = {"/index.html", "/checkin/lookup.html", "/checkin/seat.html", "/checkin/confirm.html", "/checkin/boarding-pass.html", "/bagdrop/verify.html", "/bagdrop/weight.html", "/bagdrop/tag.html", "/js/lookup.js", "/js/common.js", "/js/seat.js", "/js/confirm.js", "/js/boarding-pass.js", "/js/bagdrop-verify.js", "/js/bagdrop-weight.js", "/js/bagdrop-tag.js", "/css/style.css", "/favicon.svg"})
     void servesStaticFiles(String path) throws Exception {
         mockMvc.perform(get(path)).andExpect(status().isOk());
     }

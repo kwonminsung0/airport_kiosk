@@ -75,11 +75,49 @@ function takeLookupNotice() {
     return text;
 }
 
+// 셀프 백드랍 화면 사이에 넘기는 값 (탑승권 확인 → 무게 입력. sessionStorage의 키 하나에 JSON으로 저장)
+// 탑승권 번호로 이름이 조회되므로 주소에 넣지 않고, 처음으로를 누를 때, 탑승권 확인 화면에 들어올 때, 수하물 등록이 끝날 때 지운다
+const BAGDROP_KEY = 'bagdrop';
+
+function saveBagdrop(data) {
+    sessionStorage.setItem(BAGDROP_KEY, JSON.stringify(data));
+}
+
+// 저장값이 없으면 null
+function loadBagdrop() {
+    const text = sessionStorage.getItem(BAGDROP_KEY);
+    return text ? JSON.parse(text) : null;
+}
+
+function clearBagdrop() {
+    sessionStorage.removeItem(BAGDROP_KEY);
+}
+
+// 수하물 태그 화면이 보여 줄 값 (등록 성공 또는 이미 등록한 탑승권. 백드랍 저장값과 다른 키)
+// 처음으로를 누를 때와 탑승권 확인 화면에 들어올 때 지운다
+const BAGGAGE_TAG_KEY = 'baggageTag';
+
+function saveBaggageTag(data) {
+    sessionStorage.setItem(BAGGAGE_TAG_KEY, JSON.stringify(data));
+}
+
+// 저장값이 없으면 null
+function loadBaggageTag() {
+    const text = sessionStorage.getItem(BAGGAGE_TAG_KEY);
+    return text ? JSON.parse(text) : null;
+}
+
+function clearBaggageTag() {
+    sessionStorage.removeItem(BAGGAGE_TAG_KEY);
+}
+
 // 하단 띠의 '처음으로'(data-home)를 누르면 저장값을 모두 지운 뒤 시작 화면으로 간다
 document.querySelectorAll('[data-home]').forEach((link) => {
     link.addEventListener('click', () => {
         clearCheckin();
         clearBoardingPassNo();
+        clearBagdrop();
+        clearBaggageTag();
     });
 });
 

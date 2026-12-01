@@ -265,24 +265,6 @@ button:focus-visible {
     color: var(--color-muted);
 }
 
-.service:disabled {
-    border-color: var(--color-panel);
-    background: var(--color-panel);
-}
-
-.service:disabled .service-name {
-    color: var(--color-muted);
-}
-
-.badge {
-    align-self: flex-start;
-    padding: var(--space-1) var(--space-3);
-    border-radius: 999px;
-    background: var(--color-badge);
-    color: var(--color-muted);
-    font-weight: 700;
-}
-
 /* 오류 안내: 아래 2단 영역과 같은 너비의 한 줄 띠 */
 .message {
     margin: 0 0 var(--space-4);
@@ -380,6 +362,33 @@ input:focus {
 .result dd {
     margin: 0;
     font-weight: 800;
+}
+
+/* 정보 칸 아래의 짧은 안내 (백드랍 무게 화면) */
+.result-note {
+    margin: var(--space-3) 0 0;
+    color: var(--color-muted);
+}
+
+/* 단위(kg)를 붙인 입력칸: 단위를 입력칸 오른쪽 안에 두고, 입력한 글자가 단위 밑으로 들어가지 않게 오른쪽 여백을 둔다 */
+.unit-field {
+    position: relative;
+}
+
+.unit-field input {
+    padding-right: var(--space-6);
+}
+
+.unit {
+    position: absolute;
+    top: 0;
+    right: var(--space-3);
+    display: flex;
+    align-items: center;
+    height: 5.6rem;
+    color: var(--color-muted);
+    font-size: var(--text-md);
+    font-weight: 700;
 }
 
 /* 하단 고정 버튼 띠: 왼쪽 처음으로, 오른쪽 다음. 시작 화면에는 두지 않는다.
@@ -799,4 +808,31 @@ input:focus {
 
 .qr-fallback {
     font-weight: 700;
+}
+
+/* ---------- 수하물 태그 화면 ---------- */
+/* 왼쪽(3): 승객·항공편·무게 카드(탑승권 카드와 같은 모양), 오른쪽(2): 태그 번호 */
+.tag-panel {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-4);
+    border-radius: var(--radius);
+    background: var(--color-panel);
+    text-align: center;
+    word-break: keep-all;
+}
+
+.tag-panel p {
+    margin: 0;
+}
+
+/* 승객이 태그와 맞춰 볼 번호라 가장 크게, 숫자 사이를 띄워 읽기 쉽게 한다 */
+.tag-no {
+    color: var(--color-primary);
+    font-size: var(--text-lg);
+    font-weight: 800;
+    letter-spacing: 0.08em;
 }
