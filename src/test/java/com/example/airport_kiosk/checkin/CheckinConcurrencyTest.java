@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.example.airport_kiosk.airline.client.AirlineReservation;
 import com.example.airport_kiosk.checkin.service.CheckinCompletionService;
 import com.example.airport_kiosk.common.exception.BusinessException;
+import com.zaxxer.hikari.HikariDataSource;
 import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.List;
@@ -14,6 +15,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -42,6 +44,9 @@ class CheckinConcurrencyTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private DataSource dataSource;
+
     @AfterEach
     void cleanUp() {
         jdbcTemplate.update(
@@ -58,6 +63,10 @@ class CheckinConcurrencyTest {
         Long flightId = ((Number) flight.get("FLIGHT_ID")).longValue();
         AirlineReservation reservation = new AirlineReservation(PNR, "PARK", "JUNHO", 15, flightId, "ZZ101",
                 "ICN", "NRT", ((Timestamp) flight.get("DEP_TIME")).toLocalDateTime(), "12");
+
+        // 스레드 수가 커넥션 풀보다 많으면 일부는 연결을 기다렸다가 늦게 출발해, 동시 실행을 시험하지 못한다
+        int poolSize = dataSource.unwrap(HikariDataSource.class).getMaximumPoolSize();
+        assertThat(SEAT_NOS.size()).as("스레드 수는 커넥션 풀 크기(%d) 이하여야 한다", poolSize).isLessThanOrEqualTo(poolSize);
 
         ExecutorService executor = Executors.newFixedThreadPool(SEAT_NOS.size());
         List<String> outcomes = new ArrayList<>();
@@ -86,7 +95,9 @@ class CheckinConcurrencyTest {
                 outcomes.add(result.get(30, TimeUnit.SECONDS));
             }
         } finally {
-            executor.shutdown();
+            // 단언이 먼저 실패하면 남은 스레드가 start.await()에서 계속 기다린다.
+            // shutdown()은 새 작업만 막고 기다리는 작업은 깨우지 않으므로, shutdownNow()로 interrupt해 끝낸다
+            executor.shutdownNow();
         }
 
         List<String> winners = outcomes.stream().filter(outcome -> outcome.startsWith("SUCCESS")).toList();

@@ -48,17 +48,19 @@ class MockAirlineControllerTest {
     }
 
     @Test
-    @DisplayName("없는 예약번호면 404를 돌려준다")
+    @DisplayName("없는 예약번호면 404와 RESERVATION_NOT_FOUND 본문을 돌려준다")
     void returns404WhenPnrNotFound() throws Exception {
         search("{\"pnr\":\"ZZZ999\",\"lastName\":\"KIM\"}")
-                .andExpect(status().isNotFound());
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESERVATION_NOT_FOUND"));
     }
 
     @Test
-    @DisplayName("예약번호는 맞지만 성이 다르면 404를 돌려준다")
+    @DisplayName("예약번호는 맞지만 성이 다르면 404와 RESERVATION_NOT_FOUND 본문을 돌려준다")
     void returns404WhenLastNameDiffers() throws Exception {
         search("{\"pnr\":\"ABC123\",\"lastName\":\"LEE\"}")
-                .andExpect(status().isNotFound());
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESERVATION_NOT_FOUND"));
     }
 
     @Test
