@@ -102,11 +102,46 @@ class AirlineClientTest {
         verifyLog("200", true);
     }
 
+    // 가상 항공사가 '예약 없음'일 때 보내는 본문 (MockAirlineController)
+    private static final String RESERVATION_NOT_FOUND_BODY =
+            "{\"code\":\"RESERVATION_NOT_FOUND\",\"message\":\"예약을 찾을 수 없습니다.\"}";
+
     @Test
-    @DisplayName("예약이 없으면 RESERVATION_NOT_FOUND가 발생하고 연계는 성공으로 기록한다")
+    @DisplayName("항공사가 '예약 없음'(RESERVATION_NOT_FOUND)으로 404를 주면 RESERVATION_NOT_FOUND가 발생하고 연계는 성공으로 기록한다")
     void throwsNotFound() {
-        assertErrorCode(withResourceNotFound(), ErrorCode.RESERVATION_NOT_FOUND);
+        assertErrorCode(withResourceNotFound().body(RESERVATION_NOT_FOUND_BODY).contentType(MediaType.APPLICATION_JSON),
+                ErrorCode.RESERVATION_NOT_FOUND);
         verifyLog("404", true);
+    }
+
+    // 항공사 주소를 잘못 설정하면 '예약 없음'이 아닌 404가 온다. 예약이 없다고 안내하면 승객이 잘못 입력한 줄 알게 된다
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("'예약 없음'이 아닌 404(주소 없음 등)는 AIRLINE_ERROR가 발생하고 실패로 기록한다")
+    @MethodSource("notFoundBodiesOtherThanReservation")
+    void throwsAirlineErrorOnOtherNotFound(String name, ResponseCreator response) {
+        assertErrorCode(response, ErrorCode.AIRLINE_ERROR);
+        verifyLog("404", false);
+    }
+
+    static Stream<Arguments> notFoundBodiesOtherThanReservation() {
+        return Stream.of(
+                Arguments.of("본문 없음", withResourceNotFound()),
+                Arguments.of("Spring 기본 오류 본문", withResourceNotFound().contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"timestamp\":\"2026-12-02T00:00:00Z\",\"status\":404,\"error\":\"Not Found\",\"path\":\"/mock-airline/nope\"}")),
+                Arguments.of("다른 오류 코드", withResourceNotFound().contentType(MediaType.APPLICATION_JSON)
+                        .body("{\"code\":\"NOT_FOUND\",\"message\":\"입력값을 확인해 주세요.\"}")),
+                Arguments.of("HTML 본문", withResourceNotFound().contentType(MediaType.TEXT_HTML)
+                        .body("<html><body>Not Found</body></html>")));
+    }
+
+    @Test
+    @DisplayName("'예약 없음'이 아닌 404는 이유만 남기고 응답 본문은 서버 로그에 남기지 않는다")
+    void logsOtherNotFoundWithoutBody() {
+        assertErrorCode(withResourceNotFound().contentType(MediaType.TEXT_HTML).body("<html>SECRETBODY KIM</html>"),
+                ErrorCode.AIRLINE_ERROR);
+
+        assertThat(logs.list).extracting(ILoggingEvent::getLevel).containsExactly(Level.WARN);
+        assertThat(loggedText()).contains("404", "예약 없음 응답이 아님").doesNotContain("SECRETBODY", "KIM");
     }
 
     @Test
@@ -384,7 +419,8 @@ class AirlineClientTest {
     @Test
     @DisplayName("예약이 없는 것은 장애가 아니므로 서버 로그에 경고를 남기지 않는다")
     void doesNotWarnOnNotFound() {
-        assertErrorCode(withResourceNotFound(), ErrorCode.RESERVATION_NOT_FOUND);
+        assertErrorCode(withResourceNotFound().body(RESERVATION_NOT_FOUND_BODY).contentType(MediaType.APPLICATION_JSON),
+                ErrorCode.RESERVATION_NOT_FOUND);
 
         assertThat(logs.list).isEmpty();
     }

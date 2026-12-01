@@ -74,10 +74,17 @@ public class AirlineClient {
             success = true;
             return reservation;
         } catch (HttpClientErrorException.NotFound e) {
-            // 통신은 정상이고 예약만 없는 경우이므로 연계는 성공으로 기록한다
             resultCode = String.valueOf(HttpStatus.NOT_FOUND.value());
-            success = true;
-            throw new BusinessException(ErrorCode.RESERVATION_NOT_FOUND);
+            // 항공사가 '예약 없음'이라고 답한 404만 예약 없음으로 본다. 통신은 정상이므로 연계는 성공으로 기록한다
+            if (isReservationNotFound(e)) {
+                success = true;
+                throw new BusinessException(ErrorCode.RESERVATION_NOT_FOUND);
+            }
+            // 주소를 잘못 설정한 404 등은 연계 장애다. 예약이 없다고 안내하면 승객이 잘못 입력한 줄 알게 된다
+            // 응답 본문은 남기지 않고 이유만 남긴다
+            log.warn("항공사 응답 오류: interfaceName={}, resultCode={}, cause=예약 없음 응답이 아님",
+                    INTERFACE_NAME, resultCode);
+            throw new BusinessException(ErrorCode.AIRLINE_ERROR);
         } catch (RestClientResponseException e) {
             resultCode = String.valueOf(e.getStatusCode().value());
             logFailure(resultCode, e);
@@ -156,6 +163,17 @@ public class AirlineClient {
 
     private boolean exceedsBytes(String value, int maxBytes) {
         return value.getBytes(StandardCharsets.UTF_8).length > maxBytes;
+    }
+
+    // 404 본문이 오류 형식 { code, message }이고 code가 RESERVATION_NOT_FOUND인지 본다.
+    // 본문이 없거나 JSON이 아니면(주소 없음 등) 해석 예외가 나므로 '예약 없음'이 아닌 것으로 본다
+    private boolean isReservationNotFound(HttpClientErrorException.NotFound e) {
+        try {
+            AirlineErrorResponse body = e.getResponseBodyAs(AirlineErrorResponse.class);
+            return body != null && ErrorCode.RESERVATION_NOT_FOUND.name().equals(body.code());
+        } catch (RuntimeException notErrorFormat) {
+            return false;
+        }
     }
 
     private boolean isTimeout(Throwable e) {
