@@ -4,6 +4,7 @@ import com.example.airport_kiosk.common.exception.BusinessException;
 import com.example.airport_kiosk.common.exception.ErrorCode;
 import com.example.airport_kiosk.interfacelog.service.InterfaceLogService;
 import java.net.SocketTimeoutException;
+import java.nio.charset.StandardCharsets;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -52,6 +53,21 @@ public class AirlineClient {
             if (missingField != null) {
                 log.warn("항공사 응답 오류: interfaceName={}, resultCode={}, cause=필수값 누락({})",
                         INTERFACE_NAME, resultCode, missingField);
+                throw new BusinessException(ErrorCode.AIRLINE_ERROR);
+            }
+            // 요청한 예약이 아닌 응답이면 다른 승객의 이름을 보여 주거나 체크인·수하물에 저장하게 된다
+            // 두 예약번호는 로그에 남기지 않고 이유만 남긴다 (요청 예약번호는 연계 로그의 요청 요약에 이미 있다)
+            if (!reservation.getPnr().equals(pnr)) {
+                log.warn("항공사 응답 오류: interfaceName={}, resultCode={}, cause=pnr 불일치",
+                        INTERFACE_NAME, resultCode);
+                throw new BusinessException(ErrorCode.AIRLINE_ERROR);
+            }
+            // 컬럼보다 긴 값은 저장할 때 DB 오류(500)가 되고, 음수 허용량은 모든 수하물을 초과로 판정하게 된다
+            // 저장 전에 연계 오류로 멈추고, 필드 이름과 이유만 남긴다
+            String outOfRange = findOutOfRangeField(reservation);
+            if (outOfRange != null) {
+                log.warn("항공사 응답 오류: interfaceName={}, resultCode={}, cause={}",
+                        INTERFACE_NAME, resultCode, outOfRange);
                 throw new BusinessException(ErrorCode.AIRLINE_ERROR);
             }
             resultCode = String.valueOf(HttpStatus.OK.value());
@@ -115,6 +131,31 @@ public class AirlineClient {
             return "gate";
         }
         return null;
+    }
+
+    // 범위를 넘은 필드와 이유를 돌려준다 (없으면 null). 크기는 schema.sql의 저장 컬럼과 맞춘다
+    // Oracle은 VARCHAR2 길이를 바이트로 센다(NLS_LENGTH_SEMANTICS=BYTE, AL32UTF8). 한글은 한 글자가 3바이트다
+    private String findOutOfRangeField(AirlineReservation reservation) {
+        // CHECKIN.last_name·first_name VARCHAR2(50)
+        if (exceedsBytes(reservation.getLastName(), 50)) {
+            return "lastName 길이 초과";
+        }
+        if (exceedsBytes(reservation.getFirstName(), 50)) {
+            return "firstName 길이 초과";
+        }
+        // BOARDING_PASS.gate VARCHAR2(5)
+        if (exceedsBytes(reservation.getGate(), 5)) {
+            return "gate 길이 초과";
+        }
+        // 무게 판정 기준. 0은 위탁 수하물이 없는 운임으로 본다
+        if (reservation.getBaggageAllowanceKg() < 0) {
+            return "baggageAllowanceKg 음수";
+        }
+        return null;
+    }
+
+    private boolean exceedsBytes(String value, int maxBytes) {
+        return value.getBytes(StandardCharsets.UTF_8).length > maxBytes;
     }
 
     private boolean isTimeout(Throwable e) {

@@ -258,6 +258,78 @@ class AirlineClientTest {
     }
 
     @Test
+    @DisplayName("응답의 예약번호가 요청한 예약번호와 다르면 AIRLINE_ERROR가 발생하고 실패로 기록한다")
+    void throwsAirlineErrorWhenPnrMismatch() {
+        assertErrorCode(withSuccess(BODY.replace("\"pnr\":\"ABC123\"", "\"pnr\":\"ZZZ999\""), MediaType.APPLICATION_JSON),
+                ErrorCode.AIRLINE_ERROR);
+
+        verifyLog("ERROR", false);
+    }
+
+    @Test
+    @DisplayName("예약번호가 다르면 이유만 남기고 두 예약번호와 응답 본문(이름)은 서버 로그에 남기지 않는다")
+    void logsPnrMismatchWithoutValues() {
+        assertErrorCode(withSuccess(BODY.replace("\"pnr\":\"ABC123\"", "\"pnr\":\"ZZZ999\""), MediaType.APPLICATION_JSON),
+                ErrorCode.AIRLINE_ERROR);
+
+        assertThat(logs.list).extracting(ILoggingEvent::getLevel).containsExactly(Level.WARN);
+        assertThat(loggedText()).contains("ERROR", "pnr 불일치").doesNotContain("ZZZ999", "ABC123", "KIM", "MINSU");
+    }
+
+    // 키오스크가 저장하는 컬럼 크기(schema.sql): CHECKIN.last_name·first_name VARCHAR2(50), BOARDING_PASS.gate VARCHAR2(5)
+    // Oracle은 길이를 바이트로 세므로(NLS_LENGTH_SEMANTICS=BYTE, AL32UTF8) 한글 17자(51바이트)도 넘는다
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("저장할 값이 컬럼 크기를 넘거나 허용량이 음수면 AIRLINE_ERROR가 발생하고 실패로 기록한다")
+    @MethodSource("bodiesOutOfRange")
+    void throwsAirlineErrorWhenValueOutOfRange(String name, String body) {
+        assertErrorCode(withSuccess(body, MediaType.APPLICATION_JSON), ErrorCode.AIRLINE_ERROR);
+        verifyLog("ERROR", false);
+    }
+
+    static Stream<Arguments> bodiesOutOfRange() {
+        return Stream.of(
+                Arguments.of("lastName 51바이트", BODY.replace("\"lastName\":\"KIM\"", "\"lastName\":\"" + "A".repeat(51) + "\"")),
+                Arguments.of("firstName 51바이트", BODY.replace("\"firstName\":\"MINSU\"", "\"firstName\":\"" + "A".repeat(51) + "\"")),
+                Arguments.of("firstName 한글 17자(51바이트)", BODY.replace("\"firstName\":\"MINSU\"", "\"firstName\":\"" + "가".repeat(17) + "\"")),
+                Arguments.of("gate 6자", BODY.replace("\"gate\":\"12\"", "\"gate\":\"123456\"")),
+                Arguments.of("baggageAllowanceKg -1", BODY.replace("\"baggageAllowanceKg\":23", "\"baggageAllowanceKg\":-1")));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("저장할 값이 컬럼 크기와 같거나 허용량이 0이면 그대로 돌려준다")
+    @MethodSource("bodiesAtLimit")
+    void returnsReservationWhenValueAtLimit(String name, String body) {
+        server.expect(requestTo(URL)).andRespond(withSuccess(body, MediaType.APPLICATION_JSON));
+
+        assertThat(airlineClient.findReservation("ABC123", "KIM")).isNotNull();
+        verifyLog("200", true);
+    }
+
+    static Stream<Arguments> bodiesAtLimit() {
+        return Stream.of(
+                Arguments.of("lastName 50바이트", BODY.replace("\"lastName\":\"KIM\"", "\"lastName\":\"" + "A".repeat(50) + "\"")),
+                Arguments.of("firstName 한글 16자(48바이트)", BODY.replace("\"firstName\":\"MINSU\"", "\"firstName\":\"" + "가".repeat(16) + "\"")),
+                Arguments.of("gate 5자", BODY.replace("\"gate\":\"12\"", "\"gate\":\"12345\"")),
+                Arguments.of("baggageAllowanceKg 0", BODY.replace("\"baggageAllowanceKg\":23", "\"baggageAllowanceKg\":0")));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @DisplayName("값이 범위를 넘으면 필드 이름과 이유만 남기고 값과 이름은 서버 로그에 남기지 않는다")
+    @MethodSource("outOfRangeLogs")
+    void logsOutOfRangeWithoutValues(String cause, String body, String value) {
+        assertErrorCode(withSuccess(body, MediaType.APPLICATION_JSON), ErrorCode.AIRLINE_ERROR);
+
+        assertThat(logs.list).extracting(ILoggingEvent::getLevel).containsExactly(Level.WARN);
+        assertThat(loggedText()).contains("ERROR", cause).doesNotContain(value, "KIM", "MINSU");
+    }
+
+    static Stream<Arguments> outOfRangeLogs() {
+        return Stream.of(
+                Arguments.of("gate 길이 초과", BODY.replace("\"gate\":\"12\"", "\"gate\":\"GATE99\""), "GATE99"),
+                Arguments.of("baggageAllowanceKg 음수", BODY.replace("\"baggageAllowanceKg\":23", "\"baggageAllowanceKg\":-7"), "-7"));
+    }
+
+    @Test
     @DisplayName("응답 본문이 비어 있으면 AIRLINE_ERROR가 발생하고 실패로 기록한다")
     void throwsAirlineErrorOnEmptyBody() {
         assertErrorCode(withSuccess(), ErrorCode.AIRLINE_ERROR);

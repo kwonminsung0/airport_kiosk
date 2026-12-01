@@ -79,10 +79,12 @@ function setWaiting(waiting) {
     homeLink.hidden = waiting;
 }
 
-// 응답 처리가 끝나면 '처음으로'를 다시 보이고, 다시 보낼 수 있을 때만 등록 버튼을 남긴다
+// 응답 처리가 끝나면 '처음으로'를 다시 보이고, 다시 보낼 수 있을 때만 등록 버튼을 남긴다.
+// 숨기기만 하면 무게 칸에서 Enter를 눌렀을 때 폼이 숨은 버튼으로 다시 제출되므로, 비활성으로도 둔다
 function finishWaiting(canRetry) {
     setWaiting(false);
     button.hidden = !canRetry;
+    button.disabled = !canRetry;
 }
 
 // innerHTML 대신 textContent를 사용해 값이 HTML로 실행되지 않게 한다
