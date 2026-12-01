@@ -258,6 +258,25 @@ class AirlineClientTest {
     }
 
     @Test
+    @DisplayName("응답의 예약번호가 요청한 예약번호와 다르면 AIRLINE_ERROR가 발생하고 실패로 기록한다")
+    void throwsAirlineErrorWhenPnrMismatch() {
+        assertErrorCode(withSuccess(BODY.replace("\"pnr\":\"ABC123\"", "\"pnr\":\"ZZZ999\""), MediaType.APPLICATION_JSON),
+                ErrorCode.AIRLINE_ERROR);
+
+        verifyLog("ERROR", false);
+    }
+
+    @Test
+    @DisplayName("예약번호가 다르면 이유만 남기고 두 예약번호와 응답 본문(이름)은 서버 로그에 남기지 않는다")
+    void logsPnrMismatchWithoutValues() {
+        assertErrorCode(withSuccess(BODY.replace("\"pnr\":\"ABC123\"", "\"pnr\":\"ZZZ999\""), MediaType.APPLICATION_JSON),
+                ErrorCode.AIRLINE_ERROR);
+
+        assertThat(logs.list).extracting(ILoggingEvent::getLevel).containsExactly(Level.WARN);
+        assertThat(loggedText()).contains("ERROR", "pnr 불일치").doesNotContain("ZZZ999", "ABC123", "KIM", "MINSU");
+    }
+
+    @Test
     @DisplayName("응답 본문이 비어 있으면 AIRLINE_ERROR가 발생하고 실패로 기록한다")
     void throwsAirlineErrorOnEmptyBody() {
         assertErrorCode(withSuccess(), ErrorCode.AIRLINE_ERROR);

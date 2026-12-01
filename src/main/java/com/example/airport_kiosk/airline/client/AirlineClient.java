@@ -54,6 +54,13 @@ public class AirlineClient {
                         INTERFACE_NAME, resultCode, missingField);
                 throw new BusinessException(ErrorCode.AIRLINE_ERROR);
             }
+            // 요청한 예약이 아닌 응답이면 다른 승객의 이름을 보여 주거나 체크인·수하물에 저장하게 된다
+            // 두 예약번호는 로그에 남기지 않고 이유만 남긴다 (요청 예약번호는 연계 로그의 요청 요약에 이미 있다)
+            if (!reservation.getPnr().equals(pnr)) {
+                log.warn("항공사 응답 오류: interfaceName={}, resultCode={}, cause=pnr 불일치",
+                        INTERFACE_NAME, resultCode);
+                throw new BusinessException(ErrorCode.AIRLINE_ERROR);
+            }
             resultCode = String.valueOf(HttpStatus.OK.value());
             success = true;
             return reservation;
