@@ -364,6 +364,33 @@ input:focus {
     font-weight: 800;
 }
 
+/* 정보 칸 아래의 짧은 안내 (백드랍 무게 화면) */
+.result-note {
+    margin: var(--space-3) 0 0;
+    color: var(--color-muted);
+}
+
+/* 단위(kg)를 붙인 입력칸: 단위를 입력칸 오른쪽 안에 두고, 입력한 글자가 단위 밑으로 들어가지 않게 오른쪽 여백을 둔다 */
+.unit-field {
+    position: relative;
+}
+
+.unit-field input {
+    padding-right: var(--space-6);
+}
+
+.unit {
+    position: absolute;
+    top: 0;
+    right: var(--space-3);
+    display: flex;
+    align-items: center;
+    height: 5.6rem;
+    color: var(--color-muted);
+    font-size: var(--text-md);
+    font-weight: 700;
+}
+
 /* 하단 고정 버튼 띠: 왼쪽 처음으로, 오른쪽 다음. 시작 화면에는 두지 않는다.
    내용 길이와 관계없이 버튼이 항상 같은 자리에 있다 */
 .bar {
