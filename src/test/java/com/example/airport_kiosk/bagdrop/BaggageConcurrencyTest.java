@@ -105,8 +105,9 @@ class BaggageConcurrencyTest {
                 outcomes.add(result.get(30, TimeUnit.SECONDS));
             }
         } finally {
-            // 단언이 먼저 실패해도 스레드 풀을 닫는다
-            executor.shutdown();
+            // 단언이 먼저 실패하면 남은 스레드가 start.await()에서 계속 기다린다.
+            // shutdown()은 새 작업만 막고 기다리는 작업은 깨우지 않으므로, shutdownNow()로 interrupt해 끝낸다
+            executor.shutdownNow();
         }
 
         List<String> winners = outcomes.stream().filter(outcome -> outcome.startsWith("SUCCESS")).toList();
