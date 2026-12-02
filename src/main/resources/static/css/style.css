@@ -69,6 +69,8 @@ body {
     line-height: 1.5;
     /* 한국어를 글자가 아니라 단어 단위로 줄바꿈한다 ("주세 / 요." 방지) */
     word-break: keep-all;
+    /* 마지막 줄에 단어 하나만 남지 않게 줄을 고르게 나눈다 ("등록되지 / 않습니다." 방지) */
+    text-wrap: pretty;
 }
 
 .wrap {
