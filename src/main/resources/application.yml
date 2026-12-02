@@ -22,6 +22,11 @@ airline:
   connect-timeout: 1s
   read-timeout: 3s
 
+mock:
+  airline:
+    # 가상 항공사 응답 지연(ms). 0이면 바로 응답한다. read-timeout(3s)보다 크게 주면 504 AIRLINE_TIMEOUT을 재현할 수 있다
+    delay-ms: 0
+
 checkin:
   # 체크인은 출발 24시간 전부터 1시간 전까지 가능하다
   open-before: 24h
