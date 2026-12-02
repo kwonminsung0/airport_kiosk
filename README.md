@@ -4,7 +4,9 @@
 
 공항 셀프체크인·셀프백드랍 플랫폼과 항공사 시스템 연계 업무를 직접 만들어 보며 이해하기 위해 시작했습니다.
 
-> 개발 중인 프로젝트입니다. "작성 예정" 항목은 기능을 구현하면서 채웁니다.
+- **셀프 체크인**: 예약 조회 → 좌석 선택 → 체크인 확정 → QR 탑승권
+- **셀프 백드랍**: 탑승권 확인 → 수하물 무게 판정 → 태그 발급
+- **항공사 시스템 연계**: 가상 항공사 API를 HTTP로 호출하고, 호출마다 연계 이력을 남기며, 장애(502)·지연(504)을 구분해 안내
 
 ## 기술 스택
 
@@ -16,12 +18,17 @@
 | DB | Oracle AI Database 26ai Free (23.26.4, 컨테이너) |
 | 테스트 DB | H2 (`MODE=Oracle`) |
 | 빌드 | Gradle - Groovy |
-| 화면 | HTML, CSS, Vanilla JS |
+| 화면 | HTML, CSS, Vanilla JS (CSS 프레임워크·웹폰트 없음), QR 표시는 qrcode-generator 2.0.4 (CDN, SRI 무결성 검사) |
+| 항공사 연계 | Spring `RestClient` (연결 1초·읽기 3초 타임아웃) |
 | 테스트 | JUnit 5, Mockito, Spring Boot Test |
 
 ## 개발 방식
 
-Claude Code를 보조 도구로 사용했습니다. 요구사항 정의, 설계 결정, 코드 검토, 테스트 확인은 직접 하고, 모든 코드는 직접 설명할 수 있는 범위로만 반영합니다.
+Claude Code를 보조 도구로 사용했습니다. 요구사항 정의, 설계 결정, 코드 검토, 테스트 확인은 직접 하고, 모든 코드는 직접 설명할 수 있는 범위로만 반영했습니다.
+
+- **기능 단위 진행**: 기능마다 GitHub 이슈 → `feature/{이슈번호}-{기능명}` 브랜치 → PR → 리뷰 → 병합(merge commit) 순서로 진행했습니다. 커밋 하나에는 의미 있는 변화 하나만 담았습니다.
+- **커밋 전 확인**: 실패하는 테스트를 먼저 쓰고 구현했습니다. 코드를 일부러 틀리게 바꿔(변형) 테스트가 잡는지 확인한 뒤 되돌렸습니다. 오류 경로까지 실제 Oracle에서 띄운 앱으로 확인했습니다.
+- **기록**: 설계 결정과 그 이유, 겪은 문제와 해결 과정을 개발 기록으로 남겼습니다. 공개용 요약은 [트러블슈팅](#트러블슈팅)에 있습니다.
 
 ## 실행 방법
 
@@ -72,7 +79,46 @@ Claude Code를 보조 도구로 사용했습니다. 요구사항 정의, 설계 
 ./gradlew bootRun --args='--mock.airline.delay-ms=4000'
 ```
 
+### 시연 데이터
+
+시작 화면 `http://localhost:8080`에서 아래 값으로 확인할 수 있습니다. 편명과 이름은 모두 가상입니다.
+
+| 예약번호 / 성 | 항공편 | 확인할 수 있는 것 |
+|---|---|---|
+| `ABC123` / `KIM`, `DEF456` / `LEE` | ZZ101 (출발 5시간 후) | 정상 체크인, 허용량 23kg |
+| `GHI789` / `PARK` | ZZ101 | 정상 체크인, 허용량 15kg (백드랍 초과 무게 확인용) |
+| `JKL012` / `CHOI` | ZZ102 (출발 30분 후) | 체크인 마감 후 422 |
+| `MNO345` / `JUNG` | ZZ103 (출발 30시간 후) | 체크인 시작 전 422 |
+| `STU111` / `YOON`, `VWX222` / `KANG`, `YZA333` / `HAN` | ZZ101 | 이미 체크인한 승객. 조회하면 탑승권 보기 |
+
+이미 체크인한 승객의 탑승권 번호는 `H7KQ3XW2PA`(STU111), `M4TZ8RD6NE`(VWX222), `B9VC5GJ3LY`(YZA333)이며, 셀프 백드랍 확인에 쓸 수 있습니다.
+
+- 출발 시각은 **앱을 시작한 시각을 기준으로** 정해집니다. ZZ101은 출발 1시간 전에 체크인이 마감되므로, 앱을 4시간 넘게 켜 두면 조회가 422로 끝납니다. 앱을 다시 시작하면 시각이 새로 정해지고 데이터도 처음 상태로 돌아갑니다.
+
 ## 주요 기능과 흐름
+
+화면 캡처는 모두 1440×900 크기에 시연 데이터로 찍었습니다. 기준 화면 크기는 가로형 키오스크(1920×1080)이고, 노트북 화면에서도 같은 배치로 보입니다.
+
+![시작 화면](docs/images/01-start.png)
+
+### 셀프 체크인 흐름도
+
+```mermaid
+flowchart TD
+    A["예약번호·성 입력"] --> B{"항공사 API로 예약 조회"}
+    B -- "예약 없음" --> E1["404 RESERVATION_NOT_FOUND"]
+    B -- "장애·지연" --> E2["502 AIRLINE_ERROR / 504 AIRLINE_TIMEOUT"]
+    B -- "예약 있음" --> C{"이미 체크인했나?"}
+    C -- "예" --> P1["기존 탑승권 보기"]
+    C -- "아니오" --> D{"체크인 가능 시간인가?<br>출발 24시간 전 ~ 1시간 전"}
+    D -- "아니오" --> E3["422 CHECKIN_NOT_AVAILABLE<br>시작 시각 또는 카운터 문의 안내"]
+    D -- "예" --> S["좌석 선택"]
+    S --> F["확정: 항공사에서 예약 다시 확인"]
+    F --> T["한 트랜잭션<br>좌석 배정 → 체크인 기록 → 탑승권 생성"]
+    T -- "좌석을 먼저 배정받은 승객이 있음" --> E4["409 SEAT_ALREADY_TAKEN<br>좌석 화면으로 돌아가 다시 선택"]
+    T -- "같은 예약이 먼저 체크인됨" --> E5["409 ALREADY_CHECKED_IN<br>다시 조회하면 탑승권 보기"]
+    T -- "성공" --> P2["QR 탑승권"]
+```
 
 ### 예약 조회
 
@@ -82,10 +128,16 @@ Claude Code를 보조 도구로 사용했습니다. 요구사항 정의, 설계 
    체크인 전이면 체크인 가능 시간(출발 24시간 전 ~ 1시간 전)인지 확인합니다.
 4. 체크인할 수 있으면 예약 정보를 보여 줍니다. 이미 체크인한 예약이면 안내와 [탑승권 보기]를 보여 주고, 누르면 발급된 탑승권 화면으로 이동합니다. 체크인 시작 전이면 시작 시각을, 마감 후면 항공사 카운터 문의를 안내합니다.
 
+| 예약 조회 | 이미 체크인한 예약 조회 |
+|---|---|
+| ![예약 조회 화면](docs/images/02-lookup.png) | ![이미 체크인한 예약 조회 화면](docs/images/06-lookup-checked-in.png) |
+
 ### 좌석 선택
 
 1. 예약 조회 화면에서 '다음'을 누르면 항공편의 좌석 배치도를 불러옵니다. 이미 배정된 좌석은 고를 수 없습니다.
 2. 좌석을 고르면 '다음'이 켜지고, 누르면 확정 화면으로 이동합니다.
+
+![좌석 선택 화면](docs/images/03-seat.png)
 
 ### 체크인 확정
 
@@ -94,13 +146,33 @@ Claude Code를 보조 도구로 사용했습니다. 요구사항 정의, 설계 
 3. 그사이 다른 승객이 같은 좌석을 먼저 배정받았으면(409 SEAT_ALREADY_TAKEN) 좌석 화면으로 돌아가 배치를 다시 불러오고, 안내를 하단 띠에 한 번 보여 줍니다.
 4. 그사이 다른 곳에서 체크인했으면(409 ALREADY_CHECKED_IN) 조회 화면으로 돌아가, 다시 조회하면 탑승권을 볼 수 있다고 안내합니다.
 
+![체크인 확정 화면](docs/images/04-confirm.png)
+
 ### 탑승권
 
 1. 체크인이 끝나면 예약 저장값을 지우고 탑승권 번호만 남긴 뒤 탑승권 화면으로 이동합니다. 확정 화면은 방문 기록에서 빠지므로 뒤로 가기로 다시 체크인할 수 없습니다.
 2. 탑승권 화면은 이름·구간·편명·출발 시각·좌석·게이트·탑승 시각(출발 30분 전)과 탑승권 번호를 담은 QR을 보여 줍니다. QR 라이브러리를 불러오지 못하면 탑승권 번호 글자만 보여 줍니다.
 3. 키오스크는 여러 승객이 함께 쓰므로 '처음으로'를 누르거나 조회 화면에 들어오면 저장값을 지웁니다. 뒤로 가기로 되살아난 화면은 새로 불러와 이전 승객 정보가 보이지 않게 합니다.
 
+![QR 탑승권 화면](docs/images/05-boarding-pass.png)
+
 ### 셀프 백드랍
+
+```mermaid
+flowchart TD
+    A["탑승권 번호 입력"] --> B{"탑승권이 있나?"}
+    B -- "없음" --> E1["404 BOARDING_PASS_NOT_FOUND"]
+    B -- "이미 수하물 등록" --> G["태그 번호 안내"]
+    B -- "있음" --> C["무게 입력 0.1 ~ 99.9kg"]
+    C --> R{"이미 등록했나?"}
+    R -- "예" --> E4["409 BAGGAGE_ALREADY_REGISTERED"]
+    R -- "아니오" --> D{"항공사 API로 허용량 조회"}
+    D -- "장애·지연" --> E2["502 / 504, 저장하지 않음"]
+    D -- "허용량 받음" --> F{"무게 ≤ 허용량?"}
+    F -- "아니오" --> E3["422 OVERWEIGHT<br>초과 무게 안내, 저장하지 않음"]
+    F -- "예" --> H["수하물 저장 + 숫자 10자리 태그 발급"]
+    H -- "동시 요청이 먼저 저장됨 (UNIQUE 위반)" --> E4
+```
 
 1. 탑승권 번호를 입력하면(바코드 스캔 대신) 탑승권이 있는지 확인합니다. 탑승권은 체크인 때만 생기므로, 있으면 체크인을 마친 승객입니다. 이미 수하물을 등록했으면 오류가 아니라 태그 번호를 함께 알려 줍니다.
 2. 무게를 입력하면(저울 대신, 0.1~99.9kg) 키오스크 서버가 체크인 때 저장한 예약번호·성으로 가상 항공사 API를 호출해 무료 수하물 허용량을 받고, 호출 결과를 연계 로그에 남깁니다.
@@ -115,6 +187,41 @@ Claude Code를 보조 도구로 사용했습니다. 요구사항 정의, 설계 
 3. 허용량을 넘으면(422) 서버 문구로 초과 무게를 보여 주고, 입력값을 그대로 둔 채 짐을 줄여 다시 입력할 수 있습니다. 형식 오류(400)와 항공사 장애(502·504)도 다시 보낼 수 있습니다. 그사이 다른 곳에서 먼저 등록했으면(409) 처음 화면에서 탑승권을 다시 확인하면 태그를 볼 수 있다고 안내합니다.
 4. 등록이 끝나면 태그 화면으로 이동해 태그 번호와 승객·항공편, 무게·허용량(예: 18.5kg / 허용량 23kg)을 보여 줍니다. 무게 화면은 방문 기록에서 빠지므로 뒤로 가기로 다시 등록할 수 없습니다. 이미 등록한 탑승권으로 왔으면 무게·허용량은 보여 주지 않습니다.
 5. 화면 사이 값은 등록에 쓰는 값과 태그 화면에 보여 줄 값을 나눠 저장합니다. 탑승권 확인 화면에 들어올 때와 '처음으로'를 누를 때 둘 다 지우고, 등록이 끝나면 등록에 쓰는 값을 지웁니다. 저장값 없이 무게·태그 화면에 들어오면 탑승권 확인 화면으로 보냅니다.
+
+| 탑승권 확인 | 무게 입력 (허용량 초과 422) | 수하물 태그 |
+|---|---|---|
+| ![셀프 백드랍 탑승권 확인 화면](docs/images/07-bagdrop-verify.png) | ![허용량 초과 안내가 보이는 무게 입력 화면](docs/images/08-weight-overweight.png) | ![수하물 태그 화면](docs/images/09-baggage-tag.png) |
+
+### 항공사 연계
+
+키오스크 서버는 예약 조회, 체크인 확정(예약 재확인), 수하물 등록(허용량 조회) 때 가상 항공사 API를 호출합니다. 키오스크 코드는 항공사 테이블을 직접 읽지 않고, 반드시 연계 클라이언트(`AirlineClient`)로 HTTP 호출합니다.
+
+```mermaid
+sequenceDiagram
+    participant K as 키오스크 화면
+    participant S as 키오스크 서버 (AirlineClient)
+    participant A as 가상 항공사 API
+    participant L as INTERFACE_LOG
+    K->>S: 예약 조회 / 체크인 확정 / 수하물 등록
+    S->>A: POST /mock-airline/reservations/search<br>{ pnr, lastName } (성은 주소가 아니라 본문으로)
+    alt 3초 안에 응답
+        A-->>S: 200 예약·항공편 또는 404 예약 없음
+        S->>S: 응답 값 검사 (필수값, 예약번호 일치, 저장 컬럼 길이, 허용량 0 이상)
+    else 3초 안에 응답 없음
+        S->>S: 읽기 타임아웃
+    end
+    S->>L: 연계명, 요청 요약, 결과 코드, 성공 여부, 소요 시간(ms)<br>(별도 트랜잭션이라 본 처리가 롤백돼도 남음)
+    S-->>K: 다음 단계 또는 { code, message }
+```
+
+| 항공사 호출 결과 | 연계 로그 (결과 코드 / 성공 여부) | 키오스크 응답 |
+|---|---|---|
+| 200, 응답 값 정상 | `200` / Y | 다음 단계 진행 |
+| 404 예약 없음 (`RESERVATION_NOT_FOUND` 본문) | `404` / Y (장애가 아니므로 성공) | 404 `RESERVATION_NOT_FOUND` |
+| 그 밖의 404·5xx, 응답 형식·값 오류, 연결 실패 | 상태 코드 또는 `ERROR` / N | 502 `AIRLINE_ERROR` |
+| 읽기 타임아웃 (`airline.read-timeout` 3s) | `TIMEOUT` / N | 504 `AIRLINE_TIMEOUT` |
+
+서버 로그에는 실패 원인을 남기되, 이름·응답 본문처럼 개인정보가 들어갈 수 있는 값은 남기지 않습니다.
 
 ## ERD
 
@@ -223,23 +330,47 @@ erDiagram
 | POST | /api/bagdrop/boarding-passes/verify | 셀프 백드랍 탑승권 확인 (바코드 스캔 대신 번호 입력). 탑승권이 있으면 체크인을 마친 승객. 이미 수하물을 등록했으면 오류가 아니라 `tagNo`로 알려 줌. 예약번호(pnr)는 응답하지 않음 | `{ boardingPassNo }` (앞뒤 공백 제거·대문자로 정리, 영문·숫자 10자리) | `{ boardingPassNo, lastName, firstName, flightNo, depAirport, arrAirport, depTime, seatNo, tagNo }` (수하물 등록 전이면 `tagNo: null`) | 400 INVALID_INPUT, 404 BOARDING_PASS_NOT_FOUND |
 | POST | /api/bagdrop/baggages | 셀프 백드랍 수하물 등록·태그 발급 (저울 대신 무게 입력, 탑승권당 1개). 무료 수하물 허용량은 체크인 때 저장한 예약번호·성으로 항공사 API에서 받음(트랜잭션 밖). 허용량 이하(같은 무게 포함)면 저장하고 태그 번호(수하물 번호로 만든 숫자 10자리) 발급, 초과하면 저장하지 않음. 201 Created | `{ boardingPassNo, weightKg }` (무게는 0.1~99.9kg, 소수 첫째 자리까지) | `{ tagNo, weightKg, baggageAllowanceKg, lastName, firstName, flightNo, depAirport, arrAirport }` | 400 INVALID_INPUT, 404 BOARDING_PASS_NOT_FOUND, 404 RESERVATION_NOT_FOUND, 409 BAGGAGE_ALREADY_REGISTERED, 422 OVERWEIGHT(초과 무게 안내), 502 AIRLINE_ERROR, 504 AIRLINE_TIMEOUT |
 
-에러 응답 형식은 `{ "code": "RESERVATION_NOT_FOUND", "message": "예약을 찾을 수 없습니다. 예약번호와 성을 확인해 주세요." }`입니다. JSON이 아닌 요청은 415 UNSUPPORTED_MEDIA_TYPE, 예상하지 못한 오류는 500 INTERNAL_ERROR로 응답합니다.
+에러 응답 형식은 `{ "code": "RESERVATION_NOT_FOUND", "message": "예약을 찾을 수 없습니다. 예약번호와 성을 확인해 주세요." }`입니다. JSON이 아닌 요청은 415 UNSUPPORTED_MEDIA_TYPE, 예상하지 못한 오류는 500 INTERNAL_ERROR로 응답합니다. `/api/` 아래의 없는 주소는 404 NOT_FOUND, 지원하지 않는 메서드는 405 METHOD_NOT_ALLOWED(쓸 수 있는 메서드는 `Allow` 헤더)로 같은 형식에 담아 응답합니다.
 
 ## 테스트
 
-`./gradlew test`로 실행합니다. 테스트는 Oracle 호환 모드의 H2(`MODE=Oracle`)를 쓰고, H2와 Oracle이 다르게 동작할 수 있는 검증은 실제 Oracle에서도 실행해 확인합니다.
+`./gradlew test`로 실행합니다 (JUnit 테스트 308개). 테스트는 Oracle 호환 모드의 H2(`MODE=Oracle`)를 쓰고, H2와 Oracle이 다르게 동작할 수 있는 매퍼·동시성 테스트는 실제 Oracle에서도 실행해 확인합니다.
+
+### 요구사항별 검증
+
+| 요구사항 | 주요 테스트 | 확인하는 것 |
+|---|---|---|
+| 예약 조회 | `CheckinServiceImplTest`(Mockito로 `AirlineClient` 대체), `CheckinControllerTest`, `MockAirlineControllerTest`, `AirlineClientIntegrationTest` | 성공, 예약 없음 404, 입력 형식 400, 실제 HTTP로 가상 항공사 호출 |
+| 체크인 가능 시간 | `CheckinServiceImplTest` | 출발 24시간 전·1시간 전 정각은 가능, 1초라도 벗어나면 422, 이미 체크인한 예약은 시간 확인 없이 200 + 탑승권 번호 |
+| 좌석 조회·선택 | `SeatServiceImplTest`, `SeatControllerTest`, `SeatMapperTest` | 행 순서, 좌석 상태, 응답에 예약번호 없음, 조건부 UPDATE가 0행이면 409 |
+| 체크인 트랜잭션 | `CheckinCompletionServiceImplTest`, `CheckinRollbackTest` | 탑승권 생성 단계에서 예외가 나면 좌석 배정과 체크인 기록이 함께 롤백 |
+| 탑승권 조회 | `CheckinControllerTest`, `BoardingPassMapperTest` | 200, 404, 응답에 예약번호 없음 |
+| 연계 이력 로그 | `InterfaceLogServiceTest`, `AirlineClientTest` | 성공 Y·실패 N, 소요 시간 기록, 호출한 쪽이 롤백돼도 로그는 남음 |
+| 연계 장애 | `AirlineClientTest`, `AirlineTimeoutIntegrationTest` | 서버 오류·연결 실패·응답 형식 오류는 502, 응답 지연은 504. 서버 로그에 개인정보를 남기지 않음 |
+| 셀프 백드랍 | `BagdropServiceImplTest`, `BagdropControllerTest`, `BaggageMapperTest` | 체크인한 탑승권만 통과, 허용량 이하(같은 무게 포함)면 태그 발급, 초과면 422와 초과 무게 안내, 무게 경계값 |
+
+### 동시성·장애 검증
 
 | 검증 | 방법 | 결과 |
 |---|---|---|
 | 좌석 동시 선택 | 스레드 10개가 `CountDownLatch`로 동시에 출발해 같은 빈 좌석(ZZ101 8C)을 각자 다른 예약번호로 배정 요청 (`SeatConcurrencyTest`) | 성공 1건, `SEAT_ALREADY_TAKEN` 9건, 좌석에는 성공한 예약번호만 남음. H2와 Oracle AI Database 26ai Free에서 같은 결과. 조건부 UPDATE의 `status = 'AVAILABLE'` 조건을 빼면 10건 모두 성공하고 마지막 예약번호로 덮어써지는 것을 확인 |
+| 같은 예약 동시 체크인 | 같은 예약으로 다른 좌석 10개에 동시에 체크인 (`CheckinConcurrencyTest`) | 성공 1건, `ALREADY_CHECKED_IN` 9건, 좌석은 하나만 배정 |
+| 같은 탑승권 동시 수하물 등록 | 10개 요청이 모두 '등록 전' 확인을 통과한 뒤 저장하도록 맞춰 실행 (`BaggageConcurrencyTest`) | 성공 1건, `BAGGAGE_ALREADY_REGISTERED` 9건, 수하물 1행. 사전 확인을 지나쳐도 UNIQUE 제약이 막는 것을 확인 |
+| 연계 타임아웃 | 실제 HTTP로 가상 항공사 응답을 4000ms 늦추고, 읽기 타임아웃 3초로 호출 (`AirlineTimeoutIntegrationTest`) | `AIRLINE_TIMEOUT`(504), 연계 로그 `TIMEOUT` / N, 소요 시간 3초 이상 4초 미만 (타임아웃에서 끊김) |
 
-실제 Oracle에서 실행할 때는 `.env`를 읽은 뒤 접속 정보를 환경 변수로 덮어씁니다 (테스트를 시작할 때 `schema.sql`·`data.sql`이 다시 실행되어 데이터가 초기화됩니다).
+### 화면 확인
+
+화면은 Playwright로 실제 Chrome을 띄워 확인했습니다. 실제 브라우저처럼 뒤로 가기 캐시(bfcache)를 켜고, 정상 흐름과 오류 안내(400·404·409·422·502·504), 뒤로 가기·'처음으로' 뒤에 이전 승객 정보가 남지 않는지, 두 번 누르기, QR 읽기, 1920×1080·1440×900에서 화면이 넘치지 않는지를 봤습니다. 확인 스크립트는 저장소에 포함하지 않았습니다.
+
+### 실제 Oracle에서 실행
+
+`.env`를 읽은 뒤 접속 정보를 환경 변수로 덮어씁니다 (테스트를 시작할 때 `schema.sql`·`data.sql`이 다시 실행되어 데이터가 초기화됩니다).
 
 ```bash
 set -a; . ./.env; set +a
 SPRING_DATASOURCE_URL=jdbc:oracle:thin:@//localhost:1521/FREEPDB1 \
 SPRING_DATASOURCE_USERNAME=$APP_USER SPRING_DATASOURCE_PASSWORD=$APP_USER_PASSWORD \
-./gradlew test --tests '*SeatConcurrencyTest' --rerun
+./gradlew test --tests '*MapperTest' --tests '*ConcurrencyTest' --rerun
 ```
 
 ## 트러블슈팅
@@ -248,7 +379,9 @@ SPRING_DATASOURCE_USERNAME=$APP_USER SPRING_DATASOURCE_PASSWORD=$APP_USER_PASSWO
 |---|---|---|
 | 2026-11-24 | JAVA_HOME이 잡히지 않아 Gradle JVM 오류 | JDK 홈 경로로 `JAVA_HOME`을 다시 지정 |
 | 2026-11-25 | `data.sql` 추가 후 테스트에서 시퀀스를 찾지 못함 | 테스트 프로필에서 H2를 Oracle 모드로 지정 |
-| 2026-11-25 | 항공사 연계가 실패해도 서버 로그에 원인이 남지 않음 | 실패 처리에 `log.warn`을 추가하고 개인정보가 들어갈 수 있는 내용은 제외 |
+| 2026-11-25 | 항공사 연계가 실패해도 서버 로그에 원인이 남지 않음 | 실패 처리에 `log.warn`을 추가하고 개인정보가 들어갈 수 있는 내용은 제외. 다른 경로로 응답 본문이 남던 것도 오류 응답을 JSON으로 고정해 막음 |
+| 2026-11-30 | 뒤로 가기 확인이 bfcache가 꺼진 조건에서만 통과함 | 실제 Chrome처럼 bfcache를 켜고 확인. 되살아난 화면은 `pageshow`의 `persisted`로 알아내 새로 불러옴 |
+| 2026-12-01 | 한글 이름 17자가 H2 테스트는 통과하고 Oracle에서는 저장되지 않음 | Oracle은 `VARCHAR2`를 바이트로 셈. 항공사 응답 값을 UTF-8 바이트 길이로 검사해 500 대신 502와 실패 로그로 처리 |
 
 자세한 내용은 [docs/troubleshooting.md](docs/troubleshooting.md)에 있습니다.
 
@@ -259,3 +392,12 @@ SPRING_DATASOURCE_USERNAME=$APP_USER SPRING_DATASOURCE_PASSWORD=$APP_USER_PASSWO
 - 예약 1건은 승객 1명, 편도 항공편 1구간입니다.
 - 실제 IATA 규격을 따르지 않습니다.
 - 항공사가 주는 출발 시각에는 시간대 정보가 없습니다. 키오스크가 출발 공항에 있다고 보고, 출발 시각과 키오스크 시각을 모두 한국 시각(Asia/Seoul)으로 계산합니다.
+- 로그인·결제(초과 수하물 요금)·여권 스캔·다구간·다승객 예약은 다루지 않습니다. 수하물은 탑승권당 1개입니다.
+
+### 알려진 한계
+
+- **연계 전체 시간 제한이 없습니다.** `airline.read-timeout`(3s)은 한 번 읽을 때 기다리는 시간이라, 항공사가 응답을 조금씩 계속 보내면 전체가 3초를 넘어도 끊기지 않습니다.
+- **좌석 배치도는 10행 기준입니다.** 동체를 옆으로 눕힌 가로형이라 1920 화면에 10행이 들어가고, 좌석을 44px까지 줄여도 13행이 한계입니다. 행이 더 많은 항공기는 가로 스크롤이나 구역 나누기가 필요합니다.
+- **통로 위치는 3-3 배치에서만 맞습니다.** 좌석 열 문자는 서버가 준 좌석 번호에서 꺼내지만, 통로 위치와 열 수는 항공편의 `seat_cols`로 계산합니다. `seat_cols`와 실제 열 문자 수가 다르면 어긋납니다.
+- **탑승권 번호를 아는 사람은 이름을 볼 수 있습니다.** 탑승권 조회(`GET /api/checkin/boarding-passes/{boardingPassNo}`)와 셀프 백드랍 탑승권 확인은 번호만으로 승객 이름과 항공편을 응답합니다. 번호는 헷갈리는 글자(0·O·1·I)를 뺀 무작위 10자라 짐작하기는 어렵지만, 번호가 알려지면 본인 확인 없이 조회됩니다.
+- **승객이 중간에 떠나도 자동으로 처음 화면으로 돌아가지 않습니다.** 이전 승객 정보는 '처음으로'를 누르거나 조회·탑승권 확인 화면에 들어올 때 지웁니다. 일정 시간 입력이 없으면 초기화하는 기능은 없습니다.
