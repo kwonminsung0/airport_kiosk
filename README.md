@@ -55,6 +55,23 @@ Claude Code를 보조 도구로 사용했습니다. 요구사항 정의, 설계 
 - `docker compose down`은 Oracle을 종료하고, `docker compose down -v`는 DB 데이터까지 지웁니다.
 - DB 비밀번호는 처음 실행할 때 정해집니다. 나중에 `.env`의 비밀번호를 바꾸려면 `docker compose down -v` 후 다시 실행합니다.
 
+### 설정 (`application.yml`)
+
+| 항목 | 기본값 | 설명 |
+|---|---|---|
+| `airline.base-url` | `http://localhost:8080/mock-airline` | 연계할 항공사 API 주소 |
+| `airline.connect-timeout` | `1s` | 항공사 서버 연결 제한 시간 |
+| `airline.read-timeout` | `3s` | 항공사 응답을 기다리는 제한 시간. 넘으면 504 `AIRLINE_TIMEOUT` |
+| `mock.airline.delay-ms` | `0` | 가상 항공사가 응답하기 전에 기다리는 시간(ms). 연계 타임아웃 확인용 |
+| `checkin.open-before` / `checkin.close-before` | `24h` / `1h` | 체크인 가능 시간 (출발 24시간 전 ~ 1시간 전) |
+| `checkin.boarding-before` | `30m` | 탑승 시작 시각 (출발 30분 전, 탑승권에 표시) |
+
+연계 타임아웃을 화면에서 확인하려면 지연을 `read-timeout`보다 길게 주고 실행합니다. 예약 조회가 3초 뒤 "항공사 시스템의 응답이 늦습니다…"로 끝나고, 연계 로그에는 실패(N)로 남습니다.
+
+```bash
+./gradlew bootRun --args='--mock.airline.delay-ms=4000'
+```
+
 ## 주요 기능과 흐름
 
 ### 예약 조회
