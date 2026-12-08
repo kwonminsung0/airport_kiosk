@@ -403,29 +403,50 @@ erDiagram
 
 ### 요구사항별 검증
 
-| 요구사항 | 주요 테스트 | 확인하는 것 |
+| 요구사항 | 확인하는 것 | 테스트 |
 |---|---|---|
-| 예약 조회 | `CheckinServiceImplTest`(Mockito로 `AirlineClient` 대체), `CheckinControllerTest`, `MockAirlineControllerTest`, `AirlineClientIntegrationTest` | 성공, 예약 없음 404, 입력 형식 400, 실제 HTTP로 가상 항공사 호출 |
-| 체크인 가능 시간 | `CheckinServiceImplTest` | 출발 24시간 전·1시간 전 정각은 가능, 1초라도 벗어나면 422, 이미 체크인한 예약은 시간 확인 없이 200 + 탑승권 번호 |
-| 좌석 조회·선택 | `SeatServiceImplTest`, `SeatControllerTest`, `SeatMapperTest` | 행 순서, 좌석 상태, 응답에 예약번호 없음, 조건부 UPDATE가 0행이면 409 |
-| 체크인 트랜잭션 | `CheckinCompletionServiceImplTest`, `CheckinRollbackTest` | 탑승권 생성 단계에서 예외가 나면 좌석 배정과 체크인 기록이 함께 롤백 |
-| 탑승권 조회 | `CheckinControllerTest`, `BoardingPassMapperTest` | 200, 404, 응답에 예약번호 없음 |
-| 연계 이력 로그 | `InterfaceLogServiceTest`, `AirlineClientTest` | 성공 Y·실패 N, 소요 시간 기록, 호출한 쪽이 롤백돼도 로그는 남음 |
-| 연계 장애 | `AirlineClientTest`, `AirlineTimeoutIntegrationTest` | 서버 오류·연결 실패·응답 형식 오류는 502, 응답 지연은 504. 서버 로그에 개인정보를 남기지 않음 |
-| 셀프 백드랍 | `BagdropServiceImplTest`, `BagdropControllerTest`, `BaggageMapperTest` | 체크인한 탑승권만 통과, 허용량 이하(같은 무게 포함)면 태그 발급, 초과면 422와 초과 무게 안내, 무게 경계값 |
+| 예약 조회 | 성공, 예약 없음 404, 입력 형식 400, 실제 HTTP로 가상 항공사 호출 | `CheckinServiceImplTest`(Mockito로 `AirlineClient` 대체)<br>`CheckinControllerTest`<br>`MockAirlineControllerTest`<br>`AirlineClientIntegrationTest` |
+| 체크인 가능 시간 | 출발 24시간 전·1시간 전 정각은 가능, 1초라도 벗어나면 422, 이미 체크인한 예약은 시간 확인 없이 200 + 탑승권 번호 | `CheckinServiceImplTest` |
+| 좌석 조회·선택 | 행 순서, 좌석 상태, 응답에 예약번호 없음, 조건부 UPDATE가 0행이면 409 | `SeatServiceImplTest`<br>`SeatControllerTest`<br>`SeatMapperTest` |
+| 체크인 트랜잭션 | 탑승권 생성 단계에서 예외가 나면 좌석 배정과 체크인 기록이 함께 롤백 | `CheckinCompletionServiceImplTest`<br>`CheckinRollbackTest` |
+| 탑승권 조회 | 200, 404, 응답에 예약번호 없음 | `CheckinControllerTest`<br>`BoardingPassMapperTest` |
+| 연계 이력 로그 | 성공 Y·실패 N, 소요 시간 기록, 호출한 쪽이 롤백돼도 로그는 남음 | `InterfaceLogServiceTest`<br>`AirlineClientTest` |
+| 연계 장애 | 서버 오류·연결 실패·응답 형식 오류는 502, 응답 지연은 504. 서버 로그에 개인정보를 남기지 않음 | `AirlineClientTest`<br>`AirlineTimeoutIntegrationTest` |
+| 셀프 백드랍 | 체크인한 탑승권만 통과, 허용량 이하(같은 무게 포함)면 태그 발급, 초과면 422와 초과 무게 안내, 무게 경계값 | `BagdropServiceImplTest`<br>`BagdropControllerTest`<br>`BaggageMapperTest` |
 
 ### 동시성·장애 검증
 
-| 검증 | 방법 | 결과 |
-|---|---|---|
-| 좌석 동시 선택 | 스레드 10개가 `CountDownLatch`로 동시에 출발해 같은 빈 좌석(ZZ101 8C)을 각자 다른 예약번호로 배정 요청 (`SeatConcurrencyTest`) | 성공 1건, `SEAT_ALREADY_TAKEN` 9건, 좌석에는 성공한 예약번호만 남음. H2와 Oracle AI Database 26ai Free에서 같은 결과. 조건부 UPDATE의 `status = 'AVAILABLE'` 조건을 빼면 10건 모두 성공하고 마지막 예약번호로 덮어써지는 것을 확인 |
-| 같은 예약 동시 체크인 | 같은 예약으로 다른 좌석 10개에 동시에 체크인 (`CheckinConcurrencyTest`) | 성공 1건, `ALREADY_CHECKED_IN` 9건, 좌석은 하나만 배정 |
-| 같은 탑승권 동시 수하물 등록 | 10개 요청이 모두 '등록 전' 확인을 통과한 뒤 저장하도록 맞춰 실행 (`BaggageConcurrencyTest`) | 성공 1건, `BAGGAGE_ALREADY_REGISTERED` 9건, 수하물 1행. 사전 확인을 지나쳐도 UNIQUE 제약이 막는 것을 확인 |
-| 연계 타임아웃 | 실제 HTTP로 가상 항공사 응답을 4000ms 늦추고, 읽기 타임아웃 3초로 호출 (`AirlineTimeoutIntegrationTest`) | `AIRLINE_TIMEOUT`(504), 연계 로그 `TIMEOUT` / N, 소요 시간 3초 이상 4초 미만 (타임아웃에서 끊김) |
+#### 좌석 동시 선택
+
+- 방법: 스레드 10개가 `CountDownLatch`로 동시에 출발해 같은 빈 좌석(ZZ101 8C)을 각자 다른 예약번호로 배정 요청 (`SeatConcurrencyTest`)
+- 결과: 성공 1건, `SEAT_ALREADY_TAKEN` 9건, 좌석에는 성공한 예약번호만 남음. H2와 Oracle AI Database 26ai Free에서 같은 결과. 조건부 UPDATE의 `status = 'AVAILABLE'` 조건을 빼면 10건 모두 성공하고 마지막 예약번호로 덮어써지는 것을 확인
+
+#### 같은 예약 동시 체크인
+
+- 방법: 같은 예약으로 다른 좌석 10개에 동시에 체크인 (`CheckinConcurrencyTest`)
+- 결과: 성공 1건, `ALREADY_CHECKED_IN` 9건, 좌석은 하나만 배정
+
+#### 같은 탑승권 동시 수하물 등록
+
+- 방법: 10개 요청이 모두 '등록 전' 확인을 통과한 뒤 저장하도록 맞춰 실행 (`BaggageConcurrencyTest`)
+- 결과: 성공 1건, `BAGGAGE_ALREADY_REGISTERED` 9건, 수하물 1행. 사전 확인을 지나쳐도 UNIQUE 제약이 막는 것을 확인
+
+#### 연계 타임아웃
+
+- 방법: 실제 HTTP로 가상 항공사 응답을 4000ms 늦추고, 읽기 타임아웃 3초로 호출 (`AirlineTimeoutIntegrationTest`)
+- 결과: `AIRLINE_TIMEOUT`(504), 연계 로그 `TIMEOUT` / N, 소요 시간 3초 이상 4초 미만 (타임아웃에서 끊김)
 
 ### 화면 확인
 
-화면은 Playwright로 실제 Chrome을 띄워 확인했습니다. 실제 브라우저처럼 뒤로 가기 캐시(bfcache)를 켜고, 정상 흐름과 오류 안내(400·404·409·422·502·504), 뒤로 가기·'처음으로' 뒤에 이전 승객 정보가 남지 않는지, 두 번 누르기, QR 읽기, 1920×1080·1440×900에서 화면이 넘치지 않는지를 봤습니다. 확인 스크립트는 저장소에 포함하지 않았습니다.
+화면은 Playwright로 실제 Chrome을 띄워 확인했습니다. 실제 브라우저처럼 뒤로 가기 캐시(bfcache)를 켜고 아래 항목을 봤습니다.
+
+- 정상 흐름과 오류 안내(400·404·409·422·502·504)
+- 뒤로 가기·'처음으로' 뒤에 이전 승객 정보가 남지 않는지
+- 두 번 누르기
+- QR 읽기
+- 1920×1080·1440×900에서 화면이 넘치지 않는지
+
+확인 스크립트는 저장소에 포함하지 않았습니다.
 
 ### 실제 Oracle에서 실행
 
@@ -440,13 +461,13 @@ SPRING_DATASOURCE_USERNAME=$APP_USER SPRING_DATASOURCE_PASSWORD=$APP_USER_PASSWO
 
 ## 트러블슈팅
 
-| 날짜 | 문제 | 해결 |
+| 날짜 (2026) | 문제 | 해결 |
 |---|---|---|
-| 2026-11-24 | JAVA_HOME이 잡히지 않아 Gradle JVM 오류 | JDK 홈 경로로 `JAVA_HOME`을 다시 지정 |
-| 2026-11-25 | `data.sql` 추가 후 테스트에서 시퀀스를 찾지 못함 | 테스트 프로필에서 H2를 Oracle 모드로 지정 |
-| 2026-11-25 | 항공사 연계가 실패해도 서버 로그에 원인이 남지 않음 | 실패 처리에 `log.warn`을 추가하고 개인정보가 들어갈 수 있는 내용은 제외. 다른 경로로 응답 본문이 남던 것도 오류 응답을 JSON으로 고정해 막음 |
-| 2026-11-30 | 뒤로 가기 확인이 bfcache가 꺼진 조건에서만 통과함 | 실제 Chrome처럼 bfcache를 켜고 확인. 되살아난 화면은 `pageshow`의 `persisted`로 알아내 새로 불러옴 |
-| 2026-12-01 | 한글 이름 17자가 H2 테스트는 통과하고 Oracle에서는 저장되지 않음 | Oracle은 `VARCHAR2`를 바이트로 셈. 항공사 응답 값을 UTF-8 바이트 길이로 검사해 500 대신 502와 실패 로그로 처리 |
+| 11-24 | JAVA_HOME이 잡히지 않아 Gradle JVM 오류 | JDK 홈 경로로 `JAVA_HOME`을 다시 지정 |
+| 11-25 | `data.sql` 추가 후 테스트에서 시퀀스를 찾지 못함 | 테스트 프로필에서 H2를 Oracle 모드로 지정 |
+| 11-25 | 항공사 연계가 실패해도 서버 로그에 원인이 남지 않음 | 실패 처리에 `log.warn`을 추가하고 개인정보가 들어갈 수 있는 내용은 제외. 다른 경로로 응답 본문이 남던 것도 오류 응답을 JSON으로 고정해 막음 |
+| 11-30 | 뒤로 가기 확인이 bfcache가 꺼진 조건에서만 통과함 | 실제 Chrome처럼 bfcache를 켜고 확인. 되살아난 화면은 `pageshow`의 `persisted`로 알아내 새로 불러옴 |
+| 12-01 | 한글 이름 17자가 H2 테스트는 통과하고 Oracle에서는 저장되지 않음 | Oracle은 `VARCHAR2`를 바이트로 셈. 항공사 응답 값을 UTF-8 바이트 길이로 검사해 500 대신 502와 실패 로그로 처리 |
 
 자세한 내용은 [docs/troubleshooting.md](docs/troubleshooting.md)에 있습니다.
 
