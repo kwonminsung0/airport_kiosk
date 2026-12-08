@@ -317,20 +317,83 @@ erDiagram
 
 외부 항공사 시스템을 대신하는 API입니다. 키오스크 서버가 HTTP로 호출합니다.
 
-| 메서드 | 주소 | 설명 | 요청 | 응답 | 에러 |
-|---|---|---|---|---|---|
-| POST | /mock-airline/reservations/search | 예약 조회 (성은 대소문자 무시). 성이 주소와 접속 기록에 남지 않도록 본문으로 받음 | `{ pnr, lastName }` | `{ pnr, lastName, firstName, baggageAllowanceKg, flightId, flightNo, depAirport, arrAirport, depTime, gate }` | 400 값 누락, 404 예약 없음(`{ code: RESERVATION_NOT_FOUND, message }`) |
+| 메서드 | 주소 | 설명 |
+|---|---|---|
+| POST | /mock-airline/reservations/search | 예약 조회 |
+
+#### POST /mock-airline/reservations/search
+
+예약 조회 (성은 대소문자 무시)
+
+- 요청: `{ pnr, lastName }`
+- 응답 200: `{ pnr, lastName, firstName, baggageAllowanceKg, flightId, flightNo, depAirport, arrAirport, depTime, gate }`
+- 에러: 400 값 누락 · 404 예약 없음(`{ code: RESERVATION_NOT_FOUND, message }`)
+- 참고: 성이 주소와 접속 기록에 남지 않도록 본문으로 받음
 
 ### 키오스크 API
 
-| 메서드 | 주소 | 설명 | 요청 | 응답 | 에러 |
-|---|---|---|---|---|---|
-| POST | /api/checkin/reservations/lookup | 예약 조회와 체크인 가능 여부 확인 (출발 24시간 전 ~ 1시간 전). 이미 체크인한 예약은 오류가 아니라 200 + `checkedIn: true`와 탑승권 번호로 응답하고, 체크인 가능 시간은 확인하지 않음 | `{ pnr, lastName }` | `{ pnr, lastName, firstName, flightId, flightNo, depAirport, arrAirport, depTime, gate, checkedIn, boardingPassNo }` (체크인 전이면 `checkedIn: false`, `boardingPassNo: null`) | 400 INVALID_INPUT, 404 RESERVATION_NOT_FOUND, 422 CHECKIN_NOT_AVAILABLE, 502 AIRLINE_ERROR, 504 AIRLINE_TIMEOUT |
-| GET | /api/checkin/flights/{flightId}/seats | 좌석 배치도 조회 (1A~10F 행 번호 순서). 누가 앉았는지(pnr)는 응답하지 않음 | 주소의 `flightId` | `{ flightId, seatRows, seatCols, seats: [{ seatId, seatNo, status }] }` (status: `AVAILABLE` 선택 가능, `ASSIGNED` 배정됨) | 400 INVALID_INPUT, 404 FLIGHT_NOT_FOUND |
-| POST | /api/checkin | 체크인 확정과 탑승권 발급. 항공사에서 예약을 다시 확인한 뒤(트랜잭션 밖) 좌석 배정·체크인 기록·탑승권 생성을 한 트랜잭션으로 처리. 201 Created | `{ pnr, lastName, seatId }` | `{ boardingPassNo, lastName, firstName, flightNo, depAirport, arrAirport, depTime, seatNo, gate, boardingTime }` (탑승 시각 = 출발 30분 전) | 400 INVALID_INPUT, 404 RESERVATION_NOT_FOUND, 404 SEAT_NOT_FOUND, 409 ALREADY_CHECKED_IN, 409 SEAT_ALREADY_TAKEN, 422 CHECKIN_NOT_AVAILABLE, 502 AIRLINE_ERROR, 504 AIRLINE_TIMEOUT |
-| GET | /api/checkin/boarding-passes/{boardingPassNo} | 탑승권 조회 (탑승권 번호는 짐작하기 어려운 무작위 10자). 예약번호(pnr)는 응답하지 않음 | 주소의 `boardingPassNo` | POST /api/checkin의 응답과 같음 | 404 BOARDING_PASS_NOT_FOUND |
-| POST | /api/bagdrop/boarding-passes/verify | 셀프 백드랍 탑승권 확인 (바코드 스캔 대신 번호 입력). 탑승권이 있으면 체크인을 마친 승객. 이미 수하물을 등록했으면 오류가 아니라 `tagNo`로 알려 줌. 예약번호(pnr)는 응답하지 않음 | `{ boardingPassNo }` (앞뒤 공백 제거·대문자로 정리, 영문·숫자 10자리) | `{ boardingPassNo, lastName, firstName, flightNo, depAirport, arrAirport, depTime, seatNo, tagNo }` (수하물 등록 전이면 `tagNo: null`) | 400 INVALID_INPUT, 404 BOARDING_PASS_NOT_FOUND |
-| POST | /api/bagdrop/baggages | 셀프 백드랍 수하물 등록·태그 발급 (저울 대신 무게 입력, 탑승권당 1개). 무료 수하물 허용량은 체크인 때 저장한 예약번호·성으로 항공사 API에서 받음(트랜잭션 밖). 허용량 이하(같은 무게 포함)면 저장하고 태그 번호(수하물 번호로 만든 숫자 10자리) 발급, 초과하면 저장하지 않음. 201 Created | `{ boardingPassNo, weightKg }` (무게는 0.1~99.9kg, 소수 첫째 자리까지) | `{ tagNo, weightKg, baggageAllowanceKg, lastName, firstName, flightNo, depAirport, arrAirport }` | 400 INVALID_INPUT, 404 BOARDING_PASS_NOT_FOUND, 404 RESERVATION_NOT_FOUND, 409 BAGGAGE_ALREADY_REGISTERED, 422 OVERWEIGHT(초과 무게 안내), 502 AIRLINE_ERROR, 504 AIRLINE_TIMEOUT |
+| 메서드 | 주소 | 설명 |
+|---|---|---|
+| POST | /api/checkin/reservations/lookup | 예약 조회와 체크인 가능 여부 확인 |
+| GET | /api/checkin/flights/{flightId}/seats | 좌석 배치도 조회 |
+| POST | /api/checkin | 체크인 확정과 탑승권 발급 |
+| GET | /api/checkin/boarding-passes/{boardingPassNo} | 탑승권 조회 |
+| POST | /api/bagdrop/boarding-passes/verify | 셀프 백드랍 탑승권 확인 |
+| POST | /api/bagdrop/baggages | 셀프 백드랍 수하물 등록·태그 발급 |
+
+#### POST /api/checkin/reservations/lookup
+
+예약 조회와 체크인 가능 여부 확인 (출발 24시간 전 ~ 1시간 전)
+
+- 요청: `{ pnr, lastName }`
+- 응답 200: `{ pnr, lastName, firstName, flightId, flightNo, depAirport, arrAirport, depTime, gate, checkedIn, boardingPassNo }` (체크인 전이면 `checkedIn: false`, `boardingPassNo: null`)
+- 에러: 400 INVALID_INPUT · 404 RESERVATION_NOT_FOUND · 422 CHECKIN_NOT_AVAILABLE · 502 AIRLINE_ERROR · 504 AIRLINE_TIMEOUT
+- 참고: 이미 체크인한 예약은 오류가 아니라 200 + `checkedIn: true`와 탑승권 번호로 응답하고, 체크인 가능 시간은 확인하지 않음
+
+#### GET /api/checkin/flights/{flightId}/seats
+
+좌석 배치도 조회 (1A~10F 행 번호 순서)
+
+- 요청: 주소의 `flightId`
+- 응답 200: `{ flightId, seatRows, seatCols, seats: [{ seatId, seatNo, status }] }` (status: `AVAILABLE` 선택 가능, `ASSIGNED` 배정됨)
+- 에러: 400 INVALID_INPUT · 404 FLIGHT_NOT_FOUND
+- 참고: 누가 앉았는지(pnr)는 응답하지 않음
+
+#### POST /api/checkin
+
+체크인 확정과 탑승권 발급
+
+- 요청: `{ pnr, lastName, seatId }`
+- 응답 201 Created: `{ boardingPassNo, lastName, firstName, flightNo, depAirport, arrAirport, depTime, seatNo, gate, boardingTime }` (탑승 시각 = 출발 30분 전)
+- 에러: 400 INVALID_INPUT · 404 RESERVATION_NOT_FOUND · 404 SEAT_NOT_FOUND · 409 ALREADY_CHECKED_IN · 409 SEAT_ALREADY_TAKEN · 422 CHECKIN_NOT_AVAILABLE · 502 AIRLINE_ERROR · 504 AIRLINE_TIMEOUT
+- 참고: 항공사에서 예약을 다시 확인한 뒤(트랜잭션 밖) 좌석 배정·체크인 기록·탑승권 생성을 한 트랜잭션으로 처리
+
+#### GET /api/checkin/boarding-passes/{boardingPassNo}
+
+탑승권 조회 (탑승권 번호는 짐작하기 어려운 무작위 10자)
+
+- 요청: 주소의 `boardingPassNo`
+- 응답 200: POST /api/checkin의 응답과 같음
+- 에러: 404 BOARDING_PASS_NOT_FOUND
+- 참고: 예약번호(pnr)는 응답하지 않음
+
+#### POST /api/bagdrop/boarding-passes/verify
+
+셀프 백드랍 탑승권 확인 (바코드 스캔 대신 번호 입력)
+
+- 요청: `{ boardingPassNo }` (앞뒤 공백 제거·대문자로 정리, 영문·숫자 10자리)
+- 응답 200: `{ boardingPassNo, lastName, firstName, flightNo, depAirport, arrAirport, depTime, seatNo, tagNo }` (수하물 등록 전이면 `tagNo: null`)
+- 에러: 400 INVALID_INPUT · 404 BOARDING_PASS_NOT_FOUND
+- 참고: 탑승권이 있으면 체크인을 마친 승객. 이미 수하물을 등록했으면 오류가 아니라 `tagNo`로 알려 줌. 예약번호(pnr)는 응답하지 않음
+
+#### POST /api/bagdrop/baggages
+
+셀프 백드랍 수하물 등록·태그 발급 (저울 대신 무게 입력, 탑승권당 1개)
+
+- 요청: `{ boardingPassNo, weightKg }` (무게는 0.1~99.9kg, 소수 첫째 자리까지)
+- 응답 201 Created: `{ tagNo, weightKg, baggageAllowanceKg, lastName, firstName, flightNo, depAirport, arrAirport }`
+- 에러: 400 INVALID_INPUT · 404 BOARDING_PASS_NOT_FOUND · 404 RESERVATION_NOT_FOUND · 409 BAGGAGE_ALREADY_REGISTERED · 422 OVERWEIGHT(초과 무게 안내) · 502 AIRLINE_ERROR · 504 AIRLINE_TIMEOUT
+- 참고: 무료 수하물 허용량은 체크인 때 저장한 예약번호·성으로 항공사 API에서 받음(트랜잭션 밖). 허용량 이하(같은 무게 포함)면 저장하고 태그 번호(수하물 번호로 만든 숫자 10자리) 발급, 초과하면 저장하지 않음
 
 에러 응답 형식은 `{ "code": "RESERVATION_NOT_FOUND", "message": "예약을 찾을 수 없습니다. 예약번호와 성을 확인해 주세요." }`입니다. JSON이 아닌 요청은 415 UNSUPPORTED_MEDIA_TYPE, 예상하지 못한 오류는 500 INTERNAL_ERROR로 응답합니다. `/api/` 아래의 없는 주소는 404 NOT_FOUND, 지원하지 않는 메서드는 405 METHOD_NOT_ALLOWED(쓸 수 있는 메서드는 `Allow` 헤더)로 같은 형식에 담아 응답합니다.
 
