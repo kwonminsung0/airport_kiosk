@@ -73,6 +73,24 @@ class DatabaseInitTest {
     }
 
     @Test
+    @DisplayName("키오스크는 김포공항 설치로 가정하므로 모든 항공편이 김포→제주이고, 운항 편명은 ZZ101에만 있다")
+    void seedsGimpoFlightsWithOpsFlightNo() {
+        List<Map<String, Object>> flights = jdbcTemplate.queryForList("""
+                SELECT flight_no, dep_airport, arr_airport, ops_flight_no
+                FROM FLIGHT
+                ORDER BY flight_no
+                """);
+
+        // ZZ102·ZZ103은 체크인 시간 밖 확인용이라 운항 상태를 조회하지 않는다 (NULL이면 호출하지 않고 UNKNOWN)
+        assertThat(flights).extracting(flight -> flight.get("FLIGHT_NO") + " " + flight.get("DEP_AIRPORT")
+                        + " " + flight.get("ARR_AIRPORT") + " " + flight.get("OPS_FLIGHT_NO"))
+                .containsExactly(
+                        "ZZ101 GMP CJU KE1013",
+                        "ZZ102 GMP CJU null",
+                        "ZZ103 GMP CJU null");
+    }
+
+    @Test
     @DisplayName("시연용 체크인 승객 3명은 좌석이 배정되어 있고, 체크인 기록의 좌석과 같다")
     void seedsCheckedInPassengers() {
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("""

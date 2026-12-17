@@ -254,6 +254,7 @@ erDiagram
     FLIGHT {
         NUMBER(19) flight_id PK
         VARCHAR2(10) flight_no "편명"
+        VARCHAR2(10) ops_flight_no "운항 편명, 공항공사 운항정보 조회용 (NULL 가능)"
         VARCHAR2(3) dep_airport "출발 공항"
         VARCHAR2(3) arr_airport "도착 공항"
         TIMESTAMP dep_time "출발 시각"

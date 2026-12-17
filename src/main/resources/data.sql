@@ -1,20 +1,21 @@
 -- 시연용 데이터. 출발 시각은 앱을 시작한 시각을 기준으로 계산한다.
 -- 실제 항공편 출발 시각은 분 단위라서 초를 버린다. TRUNC(날짜, 'MI')는 H2(MODE=Oracle)에서 실행 오류가 나므로,
 -- H2와 Oracle 모두에서 동작하는 TO_DATE(TO_CHAR(..., 'YYYYMMDDHH24MI'), 'YYYYMMDDHH24MI')를 쓴다.
--- 편명과 이름은 모두 가상이다.
+-- 편명과 이름은 모두 가상이다. 운항 편명(ops_flight_no)만 실제 편명이며, 공항공사 운항정보 조회에만 쓴다.
+-- 키오스크는 김포공항 설치로 가정하므로 모든 항공편이 김포(GMP) 출발이다.
 
 -- 1. 항공편
 -- ZZ101: 정상 체크인 (출발 5시간 전)
-INSERT INTO FLIGHT (flight_id, flight_no, dep_airport, arr_airport, dep_time, gate, seat_rows, seat_cols)
-VALUES (SEQ_FLIGHT.NEXTVAL, 'ZZ101', 'ICN', 'NRT', TO_DATE(TO_CHAR(SYSDATE + INTERVAL '5' HOUR, 'YYYYMMDDHH24MI'), 'YYYYMMDDHH24MI'), '12', 10, 6);
+INSERT INTO FLIGHT (flight_id, flight_no, ops_flight_no, dep_airport, arr_airport, dep_time, gate, seat_rows, seat_cols)
+VALUES (SEQ_FLIGHT.NEXTVAL, 'ZZ101', 'KE1013', 'GMP', 'CJU', TO_DATE(TO_CHAR(SYSDATE + INTERVAL '5' HOUR, 'YYYYMMDDHH24MI'), 'YYYYMMDDHH24MI'), '12', 10, 6);
 
 -- ZZ102: 체크인 마감 후 (422)
-INSERT INTO FLIGHT (flight_id, flight_no, dep_airport, arr_airport, dep_time, gate, seat_rows, seat_cols)
-VALUES (SEQ_FLIGHT.NEXTVAL, 'ZZ102', 'ICN', 'KIX', TO_DATE(TO_CHAR(SYSDATE + INTERVAL '30' MINUTE, 'YYYYMMDDHH24MI'), 'YYYYMMDDHH24MI'), '15', 10, 6);
+INSERT INTO FLIGHT (flight_id, flight_no, ops_flight_no, dep_airport, arr_airport, dep_time, gate, seat_rows, seat_cols)
+VALUES (SEQ_FLIGHT.NEXTVAL, 'ZZ102', NULL, 'GMP', 'CJU', TO_DATE(TO_CHAR(SYSDATE + INTERVAL '30' MINUTE, 'YYYYMMDDHH24MI'), 'YYYYMMDDHH24MI'), '15', 10, 6);
 
 -- ZZ103: 체크인 시작 전 (422)
-INSERT INTO FLIGHT (flight_id, flight_no, dep_airport, arr_airport, dep_time, gate, seat_rows, seat_cols)
-VALUES (SEQ_FLIGHT.NEXTVAL, 'ZZ103', 'ICN', 'FUK', TO_DATE(TO_CHAR(SYSDATE + INTERVAL '30' HOUR, 'YYYYMMDDHH24MI'), 'YYYYMMDDHH24MI'), '21', 10, 6);
+INSERT INTO FLIGHT (flight_id, flight_no, ops_flight_no, dep_airport, arr_airport, dep_time, gate, seat_rows, seat_cols)
+VALUES (SEQ_FLIGHT.NEXTVAL, 'ZZ103', NULL, 'GMP', 'CJU', TO_DATE(TO_CHAR(SYSDATE + INTERVAL '30' HOUR, 'YYYYMMDDHH24MI'), 'YYYYMMDDHH24MI'), '21', 10, 6);
 
 -- 2. 예약
 -- ABC123: 정상

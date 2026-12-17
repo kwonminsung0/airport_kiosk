@@ -43,8 +43,8 @@ class BaggageMapperTest {
         assertThat(target.getLastName()).isEqualTo("YOON");
         assertThat(target.getFirstName()).isEqualTo("SEOYEON");
         assertThat(target.getFlightNo()).isEqualTo("ZZ101");
-        assertThat(target.getDepAirport()).isEqualTo("ICN");
-        assertThat(target.getArrAirport()).isEqualTo("NRT");
+        assertThat(target.getDepAirport()).isEqualTo("GMP");
+        assertThat(target.getArrAirport()).isEqualTo("CJU");
         assertThat(target.getDepTime()).isNotNull();
         assertThat(target.getSeatNo()).isEqualTo("2B");
         assertThat(target.getTagNo()).isNull();

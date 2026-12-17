@@ -29,6 +29,8 @@ CREATE SEQUENCE SEQ_INTERFACE_LOG START WITH 1 INCREMENT BY 1;
 CREATE TABLE FLIGHT (
     flight_id   NUMBER(19)   NOT NULL,
     flight_no   VARCHAR2(10) NOT NULL,
+    -- 운항 편명 (2차). 공항공사 운항정보 조회에만 쓴다. 화면·탑승권에는 flight_no(가상 편명)를 쓴다
+    ops_flight_no VARCHAR2(10),
     dep_airport VARCHAR2(3)  NOT NULL,
     arr_airport VARCHAR2(3)  NOT NULL,
     dep_time    TIMESTAMP    NOT NULL,
