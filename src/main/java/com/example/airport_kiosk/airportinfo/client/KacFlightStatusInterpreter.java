@@ -19,9 +19,10 @@ final class KacFlightStatusInterpreter {
     private static final String ERROR_RESULT_CODE = "ERROR";
     private static final String DEPARTURE = "O";
 
-    // 상태는 rmkKor로만 판단한다. 실제 응답에서 확인한 값은 "출발"뿐이며, 다른 값은 확인한 뒤 추가한다
-    private static final Set<String> NORMAL_REMARKS = Set.of("출발");
-    // "지연"·"결항"은 실제 글자를 아직 확인하지 못한 가정한 값이다
+    // 상태는 rmkKor로만 판단한다. 아래 정상 값은 실제 응답(2026-12-16·18)에서 확인한 글자다.
+    // rmkKor가 null이거나 빈 값이면 아직 수속 전인 예정 편이라 정상으로 본다 (interpret 참고)
+    private static final Set<String> NORMAL_REMARKS = Set.of("수속중", "탑승장 입장", "탑승중", "마감예정", "탑승구 변경", "출발");
+    // "지연"은 실제로 확인한 값, "결항"은 실제 글자를 아직 확인하지 못한 가정한 값이다
     private static final String DELAYED_REMARK = "지연";
     private static final String CANCELLED_REMARK = "결항";
 
@@ -69,11 +70,17 @@ final class KacFlightStatusInterpreter {
         }
 
         // 3. rmkKor로 상태 판단. std와 etd의 차이로는 판단하지 않는다 (실제 '출발' 편도 차이가 있었다)
-        String remark = item.rmkKor();
+        // 앞뒤 공백을 지우고 비교한다 (rmkEng에는 "BOARDING  "처럼 뒤 공백이 붙어 온다)
+        String remark = item.rmkKor() == null ? "" : item.rmkKor().trim();
+        // null·빈 값: 체크인 가능 시간의 편은 대부분 아직 값이 없다. 결항·지연은 값으로 명시되어 온다
+        if (remark.isEmpty()) {
+            return new Interpretation(FlightStatus.NORMAL, null, NORMAL_RESULT_CODE, true, null);
+        }
         if (CANCELLED_REMARK.equals(remark)) {
             return new Interpretation(FlightStatus.CANCELLED, null, NORMAL_RESULT_CODE, true, null);
         }
         if (DELAYED_REMARK.equals(remark)) {
+            // 출발 전 지연 편은 etd가 null로 올 수 있다. 그때는 변경 시각 없이 지연만 안내한다
             return new Interpretation(FlightStatus.DELAYED, parseTime(item.etd()), NORMAL_RESULT_CODE, true, null);
         }
         if (NORMAL_REMARKS.contains(remark)) {

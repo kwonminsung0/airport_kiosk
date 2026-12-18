@@ -59,12 +59,48 @@ class KacFlightStatusInterpreterTest {
         assertThat(result.detail()).isEqualTo("errMsg=SERVICE_KEY_IS_NOT_REGISTERED_ERROR");
     }
 
-    // ===== 직접 만든 응답 =====
-    // "지연"·"결항"은 실제 응답에서 아직 확인하지 못한 가정한 글자다 (실제로 확인한 값은 "출발"뿐).
-    // 실제 글자를 확인하면 이 테스트의 값과 해석 규칙을 함께 고친다.
+    // ===== 실제 응답 샘플 (2026-12-18 호출, 인증키 제거) =====
+    // departing: 출발 직전 편 (출발·지연·탑승중·마감예정·수속중·탑승구 변경)
+    // before-processing: 출발 1~3시간 전 편 (수속중·탑승장 입장·null)
 
     @Test
-    @DisplayName("(가정한 값) rmkKor가 지연이면 지연이고, etd를 변경 시각으로 읽는다")
+    @DisplayName("실제 응답의 정상 운항 상태 글자(출발·수속중·탑승장 입장·탑승중·마감예정·탑승구 변경)는 모두 정상이다")
+    void realNormalRemarksAreNormal() throws IOException {
+        KacFlightResponse departing = sample("kac/kac-sample-departing.json");
+        KacFlightResponse beforeProcessing = sample("kac/kac-sample-before-processing.json");
+
+        assertNormal(interpret(departing, "KE1833"));        // 출발
+        assertNormal(interpret(departing, "KE1907"));        // 수속중
+        assertNormal(interpret(beforeProcessing, "7C135"));  // 탑승장 입장
+        assertNormal(interpret(departing, "ZE275"));         // 탑승중
+        assertNormal(interpret(departing, "KE1359"));        // 마감예정
+        assertNormal(interpret(departing, "LJ6435"));        // 탑승구 변경
+    }
+
+    @Test
+    @DisplayName("실제 응답에서 rmkKor가 null인 편(아직 수속 전인 예정 편)은 정상이다")
+    void realNullRemarkIsNormal() throws IOException {
+        Interpretation result = interpret(sample("kac/kac-sample-before-processing.json"), "KE1847");
+
+        assertNormal(result);
+    }
+
+    @Test
+    @DisplayName("실제 응답의 지연 편은 etd가 null이어도 오류 없이 지연이고, 변경 시각은 없다")
+    void realDelayedWithoutEtd() throws IOException {
+        Interpretation result = interpret(sample("kac/kac-sample-departing.json"), "BX8423");
+
+        assertThat(result.status()).isEqualTo(FlightStatus.DELAYED);
+        assertThat(result.changedTime()).isNull();
+        assertThat(result.resultCode()).isEqualTo("00");
+        assertThat(result.success()).isTrue();
+    }
+
+    // ===== 직접 만든 응답 =====
+    // "결항"은 실제 응답에서 아직 확인하지 못한 가정한 글자다. 실제 글자를 확인하면 이 테스트의 값과 해석 규칙을 함께 고친다.
+
+    @Test
+    @DisplayName("rmkKor가 지연이고 etd가 있으면 etd를 변경 시각으로 읽는다")
     void delayedWithChangedTime() throws IOException {
         Interpretation result = interpret(json(item("KE1013", "O", "GMP", "0630", "0710", "지연")), "KE1013");
 
@@ -75,7 +111,7 @@ class KacFlightStatusInterpreterTest {
     }
 
     @Test
-    @DisplayName("(가정한 값) 지연인데 etd 형식이 HHmm이 아니면 상태는 지연, 변경 시각은 없음")
+    @DisplayName("지연인데 etd 형식이 HHmm이 아니면 상태는 지연, 변경 시각은 없음")
     void delayedWithoutValidChangedTime() throws IOException {
         Interpretation result = interpret(json(item("KE1013", "O", "GMP", "0630", "7:10", "지연")), "KE1013");
 
@@ -105,12 +141,18 @@ class KacFlightStatusInterpreterTest {
     }
 
     @Test
-    @DisplayName("rmkKor가 빈 값이어도 모르는 값으로 보고 확인 불가로 판단한다")
-    void blankRemarkIsUnknown() throws IOException {
-        Interpretation result = interpret(json(item("KE1013", "O", "GMP", "0630", "0630", "")), "KE1013");
+    @DisplayName("rmkKor가 빈 값이거나 공백뿐이면 null과 같이 아직 수속 전인 예정 편으로 보고 정상이다")
+    void blankRemarkIsNormal() throws IOException {
+        assertNormal(interpret(json(item("KE1013", "O", "GMP", "0630", "0630", "")), "KE1013"));
+        assertNormal(interpret(json(item("KE1013", "O", "GMP", "0630", "0630", "  ")), "KE1013"));
+    }
 
-        assertThat(result.status()).isEqualTo(FlightStatus.UNKNOWN);
-        assertThat(result.success()).isTrue();
+    @Test
+    @DisplayName("rmkKor는 앞뒤 공백을 지우고 비교한다")
+    void remarkIsTrimmed() throws IOException {
+        assertNormal(interpret(json(item("KE1013", "O", "GMP", "0630", "0630", " 탑승중  ")), "KE1013"));
+        assertThat(interpret(json(item("KE1013", "O", "GMP", "0630", "0710", "지연  ")), "KE1013").status())
+                .isEqualTo(FlightStatus.DELAYED);
     }
 
     @Test
@@ -151,6 +193,14 @@ class KacFlightStatusInterpreterTest {
         assertThat(result.status()).isEqualTo(FlightStatus.UNKNOWN);
         assertThat(result.resultCode()).isEqualTo("ERROR");
         assertThat(result.success()).isFalse();
+    }
+
+    // 정상 운항은 상태 NORMAL, 변경 시각 없음, 연계 로그 00·성공
+    private void assertNormal(Interpretation result) {
+        assertThat(result.status()).isEqualTo(FlightStatus.NORMAL);
+        assertThat(result.changedTime()).isNull();
+        assertThat(result.resultCode()).isEqualTo("00");
+        assertThat(result.success()).isTrue();
     }
 
     private Interpretation interpret(KacFlightResponse response, String opsFlightNo) {
