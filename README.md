@@ -482,6 +482,7 @@ SPRING_DATASOURCE_USERNAME=$APP_USER SPRING_DATASOURCE_PASSWORD=$APP_USER_PASSWO
 | 11-25 | 항공사 연계가 실패해도 서버 로그에 원인이 남지 않음 | 실패 처리에 `log.warn`을 추가하고 개인정보가 들어갈 수 있는 내용은 제외. 다른 경로로 응답 본문이 남던 것도 오류 응답을 JSON으로 고정해 막음 |
 | 11-30 | 뒤로 가기 확인이 bfcache가 꺼진 조건에서만 통과함 | 실제 Chrome처럼 bfcache를 켜고 확인. 되살아난 화면은 `pageshow`의 `persisted`로 알아내 새로 불러옴 |
 | 12-01 | 한글 이름 17자가 H2 테스트는 통과하고 Oracle에서는 저장되지 않음 | Oracle은 `VARCHAR2`를 바이트로 셈. 항공사 응답 값을 UTF-8 바이트 길이로 검사해 500 대신 502와 실패 로그로 처리 |
+| 12-18 | 실제 운항정보 응답의 `rmkKor` null에서 NPE가 남 | `Set.of`는 `contains(null)`에서 NPE. null을 빈 값으로 바꿔 '수속 전 예정 편'으로 정상 처리하고, 다른 시간대 실제 응답으로 테스트 보강 |
 
 자세한 내용은 [docs/troubleshooting.md](docs/troubleshooting.md)에 있습니다.
 
