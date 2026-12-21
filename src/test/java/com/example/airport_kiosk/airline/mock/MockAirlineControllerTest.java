@@ -33,8 +33,8 @@ class MockAirlineControllerTest {
                 .andExpect(jsonPath("$.baggageAllowanceKg").value(23))
                 .andExpect(jsonPath("$.flightId").isNumber())
                 .andExpect(jsonPath("$.flightNo").value("ZZ101"))
-                .andExpect(jsonPath("$.depAirport").value("ICN"))
-                .andExpect(jsonPath("$.arrAirport").value("NRT"))
+                .andExpect(jsonPath("$.depAirport").value("GMP"))
+                .andExpect(jsonPath("$.arrAirport").value("CJU"))
                 .andExpect(jsonPath("$.depTime").isString())
                 .andExpect(jsonPath("$.gate").value("12"));
     }

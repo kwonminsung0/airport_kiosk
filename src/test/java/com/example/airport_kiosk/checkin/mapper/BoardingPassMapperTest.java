@@ -45,8 +45,8 @@ class BoardingPassMapperTest {
         assertThat(pass.getLastName()).isEqualTo("KIM");
         assertThat(pass.getFirstName()).isEqualTo("MINSU");
         assertThat(pass.getFlightNo()).isEqualTo("ZZ101");
-        assertThat(pass.getDepAirport()).isEqualTo("ICN");
-        assertThat(pass.getArrAirport()).isEqualTo("NRT");
+        assertThat(pass.getDepAirport()).isEqualTo("GMP");
+        assertThat(pass.getArrAirport()).isEqualTo("CJU");
         assertThat(pass.getDepTime()).isNotNull();
         assertThat(pass.getSeatNo()).isEqualTo("5A");
         assertThat(pass.getGate()).isEqualTo("12");

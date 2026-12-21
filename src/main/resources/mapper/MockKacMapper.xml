@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.example.airport_kiosk.airportinfo.mock.MockKacMapper">
+
+    <select id="findDepartures" resultType="com.example.airport_kiosk.airportinfo.mock.MockKacFlight">
+        SELECT ops_flight_no,
+               dep_airport,
+               arr_airport,
+               dep_time
+        FROM FLIGHT
+        WHERE ops_flight_no = #{opsFlightNo}
+          AND dep_airport = #{depAirport}
+        ORDER BY dep_time
+    </select>
+
+</mapper>

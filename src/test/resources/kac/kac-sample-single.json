@@ -1,0 +1,35 @@
+{
+  "response": {
+    "header": {
+      "resultCode": "00",
+      "resultMsg": "NORMAL SERVICE."
+    },
+    "body": {
+      "numOfRows": 10,
+      "pageNo": 1,
+      "totalCount": 1,
+      "items": {
+        "item": [
+          {
+            "boardingKor": "서울/김포",
+            "boardingEng": "GIMPO",
+            "arrivedKor": "제주",
+            "arrivedEng": "JEJU",
+            "airlineKorean": "대한항공",
+            "airlineEnglish": "KOREAN AIR",
+            "airFln": "KE1013",
+            "std": "0630",
+            "etd": "0641",
+            "io": "O",
+            "line": "국내",
+            "gate": "6",
+            "rmkKor": "출발",
+            "rmkEng": "DEPARTED",
+            "city": "CJU",
+            "airport": "GMP"
+          }
+        ]
+      }
+    }
+  }
+}
