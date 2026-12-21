@@ -35,6 +35,7 @@
 | 빌드 | Gradle - Groovy |
 | 화면 | HTML, CSS, Vanilla JS (CSS 프레임워크·웹폰트 없음), QR 표시는 qrcode-generator 2.0.4 (CDN, SRI 무결성 검사) |
 | 항공사 연계 | Spring `RestClient` (연결 1초·읽기 3초 타임아웃) |
+| 공항공사 연계 | Spring `RestClient` (연결 1초·읽기 2초 타임아웃), 한국공항공사 실시간 운항정보 API |
 | 테스트 | JUnit 5, Mockito, Spring Boot Test |
 
 ## 개발 방식
@@ -457,7 +458,7 @@ erDiagram
 
 ## 테스트
 
-`./gradlew test`로 실행합니다 (JUnit 테스트 308개). 테스트는 Oracle 호환 모드의 H2(`MODE=Oracle`)를 쓰고, H2와 Oracle이 다르게 동작할 수 있는 매퍼·동시성 테스트는 실제 Oracle에서도 실행해 확인합니다.
+`./gradlew test`로 실행합니다 (JUnit 테스트 377개). 테스트는 Oracle 호환 모드의 H2(`MODE=Oracle`)를 쓰고, H2와 Oracle이 다르게 동작할 수 있는 매퍼·동시성 테스트는 실제 Oracle에서도 실행해 확인합니다.
 
 ### 요구사항별 검증
 
@@ -470,6 +471,7 @@ erDiagram
 | 탑승권 조회 | 200, 404, 응답에 예약번호 없음 | `CheckinControllerTest`<br>`BoardingPassMapperTest` |
 | 연계 이력 로그 | 성공 Y·실패 N, 소요 시간 기록, 호출한 쪽이 롤백돼도 로그는 남음 | `InterfaceLogServiceTest`<br>`AirlineClientTest` |
 | 연계 장애 | 서버 오류·연결 실패·응답 형식 오류는 502, 응답 지연은 504. 서버 로그에 개인정보를 남기지 않음 | `AirlineClientTest`<br>`AirlineTimeoutIntegrationTest` |
+| 공항공사 운항정보 연계 | 실제 응답 샘플로 정상·지연 해석(결항 글자는 가정한 값), 모르는 상태 값·오류·타임아웃·결과 없음은 `UNKNOWN`, 운항 편명이 없으면 호출하지 않음, 인증키를 두 번 인코딩하지 않음, 로그에 인증키를 남기지 않음 | `KacFlightStatusInterpreterTest`<br>`KacFlightClientTest`<br>`KacFlightClientIntegrationTest`<br>`MockKacControllerTest`<br>`MockKacMapperTest` |
 | 셀프 백드랍 | 체크인한 탑승권만 통과, 허용량 이하(같은 무게 포함)면 태그 발급, 초과면 422와 초과 무게 안내, 무게 경계값 | `BagdropServiceImplTest`<br>`BagdropControllerTest`<br>`BaggageMapperTest` |
 
 ### 동시성·장애 검증
@@ -533,6 +535,7 @@ SPRING_DATASOURCE_USERNAME=$APP_USER SPRING_DATASOURCE_PASSWORD=$APP_USER_PASSWO
 ## 단순화한 부분
 
 - 항공사 시스템은 같은 애플리케이션 안의 가상 항공사 API로 대신합니다. 키오스크는 이 API를 HTTP로 호출합니다.
+- 키오스크는 김포공항(GMP)에 설치된 것으로 가정하고, 항공편은 모두 김포 출발입니다. 가상 항공편 ZZ101에 실제 운항 편명(`ops_flight_no`)을 연결해 운항 상태만 실제 데이터로 확인할 수 있게 했습니다. 예약·좌석·출발 시각은 가상이라 실제 항공편과 다릅니다.
 - 바코드 스캐너와 저울은 화면 입력으로, 프린터는 화면 표시로 대신합니다.
 - 예약 1건은 승객 1명, 편도 항공편 1구간입니다.
 - 실제 IATA 규격을 따르지 않습니다.
@@ -541,7 +544,9 @@ SPRING_DATASOURCE_USERNAME=$APP_USER SPRING_DATASOURCE_PASSWORD=$APP_USER_PASSWO
 
 ### 알려진 한계
 
-- **연계 전체 시간 제한이 없습니다.** `airline.read-timeout`(3s)은 한 번 읽을 때 기다리는 시간이라, 항공사가 응답을 조금씩 계속 보내면 전체가 3초를 넘어도 끊기지 않습니다.
+- **연계 전체 시간 제한이 없습니다.** `airline.read-timeout`(3s)과 `kac.read-timeout`(2s)은 한 번 읽을 때 기다리는 시간이라, 상대 시스템이 응답을 조금씩 계속 보내면 전체가 제한 시간을 넘어도 끊기지 않습니다.
+- **실제 운항정보 API는 오늘 운항편만 조회합니다.** 날짜를 지정할 수 없어, 내일 출발하는 편은 같은 편명의 오늘 상태가 조회될 수 있습니다.
+- **결항 처리는 가정한 글자를 기준으로 합니다.** 정상·지연 글자는 실제 응답에서 확인했지만 "결항"은 아직 확인하지 못했습니다. 실제 글자가 다르면 `UNKNOWN`(확인 불가)이 되고, 그 값을 경고 로그로 남깁니다.
 - **좌석 배치도는 10행 기준입니다.** 동체를 옆으로 눕힌 가로형이라 1920 화면에 10행이 들어가고, 좌석을 44px까지 줄여도 13행이 한계입니다. 행이 더 많은 항공기는 가로 스크롤이나 구역 나누기가 필요합니다.
 - **통로 위치는 3-3 배치에서만 맞습니다.** 좌석 열 문자는 서버가 준 좌석 번호에서 꺼내지만, 통로 위치와 열 수는 항공편의 `seat_cols`로 계산합니다. `seat_cols`와 실제 열 문자 수가 다르면 어긋납니다.
 - **탑승권 번호를 아는 사람은 이름을 볼 수 있습니다.** 탑승권 조회(`GET /api/checkin/boarding-passes/{boardingPassNo}`)와 셀프 백드랍 탑승권 확인은 번호만으로 승객 이름과 항공편을 응답합니다. 번호는 헷갈리는 글자(0·O·1·I)를 뺀 무작위 10자라 짐작하기는 어렵지만, 번호가 알려지면 본인 확인 없이 조회됩니다.
