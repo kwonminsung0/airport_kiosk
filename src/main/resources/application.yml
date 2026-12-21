@@ -22,6 +22,16 @@ airline:
   connect-timeout: 1s
   read-timeout: 3s
 
+# 공항공사 운항정보 연계. 기본은 가상 공항공사 API이고, .env에 KAC_BASE_URL·KAC_SERVICE_KEY를 넣으면 실제 API를 부른다
+kac:
+  base-url: ${KAC_BASE_URL:http://localhost:8080/mock-kac}
+  # 공공데이터포털이 준 키를 그대로 쓴다 (이미 인코딩된 값). 로그에 남기지 않는다
+  service-key: ${KAC_SERVICE_KEY:}
+  # 키오스크가 설치된 공항. 이 공항에서 출발하는 편만 조회한다
+  airport-code: GMP
+  connect-timeout: 1s
+  read-timeout: 2s
+
 mock:
   airline:
     # 가상 항공사 응답 지연(ms). 0이면 바로 응답한다. read-timeout(3s)보다 크게 주면 504 AIRLINE_TIMEOUT을 재현할 수 있다
