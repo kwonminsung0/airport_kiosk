@@ -458,7 +458,7 @@ erDiagram
 
 ## 테스트
 
-`./gradlew test`로 실행합니다 (JUnit 테스트 377개). 테스트는 Oracle 호환 모드의 H2(`MODE=Oracle`)를 쓰고, H2와 Oracle이 다르게 동작할 수 있는 매퍼·동시성 테스트는 실제 Oracle에서도 실행해 확인합니다.
+`./gradlew test`로 실행합니다 (JUnit 테스트 381개). 테스트는 Oracle 호환 모드의 H2(`MODE=Oracle`)를 쓰고, H2와 Oracle이 다르게 동작할 수 있는 매퍼·동시성 테스트는 실제 Oracle에서도 실행해 확인합니다.
 
 ### 요구사항별 검증
 

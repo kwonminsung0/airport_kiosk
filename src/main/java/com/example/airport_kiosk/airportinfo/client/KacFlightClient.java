@@ -155,9 +155,9 @@ public class KacFlightClient {
         return false;
     }
 
-    // 외부에서 온 결과 코드가 컬럼보다 길면 저장할 때 DB 오류가 나므로 ERROR로 바꾼다
+    // 외부에서 온 결과 코드가 비었거나(Oracle은 빈 문자열을 NULL로 본다) 컬럼보다 길면 저장할 때 DB 오류가 나므로 ERROR로 바꾼다
     private String fitResultCode(String resultCode) {
-        if (resultCode == null || exceedsBytes(resultCode, RESULT_CODE_MAX_BYTES)) {
+        if (!StringUtils.hasText(resultCode) || exceedsBytes(resultCode, RESULT_CODE_MAX_BYTES)) {
             return ERROR_RESULT_CODE;
         }
         return resultCode;

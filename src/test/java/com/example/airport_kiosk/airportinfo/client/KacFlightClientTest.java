@@ -252,6 +252,32 @@ class KacFlightClientTest {
         verifyLog("opsFlightNo=KE1013", "ERROR", false);
     }
 
+    @ParameterizedTest(name = "{0}: [{1}]")
+    @DisplayName("외부 결과 코드가 빈 문자열이거나 공백뿐이면 ERROR로 바꿔 연계 로그에 남긴다 (Oracle은 빈 문자열을 NULL로 봐서 저장하지 못한다)")
+    @MethodSource("blankResultCodes")
+    void replacesBlankResultCode(String field, String code, String json, String summary) {
+        respond(withSuccess(json.formatted(code), MediaType.APPLICATION_JSON));
+
+        assertThat(kacFlightClient.findFlightStatus("KE1013").getStatus()).isEqualTo(FlightStatus.UNKNOWN);
+        verifyLog(summary, "ERROR", false);
+    }
+
+    static Stream<Arguments> blankResultCodes() {
+        String gatewayError = """
+                {"OpenAPI_ServiceResponse":{"cmmMsgHeader":{"errMsg":"SOME_ERROR","returnAuthMsg":"x","returnReasonCode":"%s"}}}
+                """;
+        String header = """
+                {"response":{"header":{"resultCode":"%s","resultMsg":"x"}}}
+                """;
+        String gatewaySummary = "opsFlightNo=KE1013, errMsg=SOME_ERROR";
+        String headerSummary = "opsFlightNo=KE1013, resultCode가 00이 아님";
+        return Stream.of(
+                Arguments.of("returnReasonCode", "", gatewayError, gatewaySummary),
+                Arguments.of("returnReasonCode", "  ", gatewayError, gatewaySummary),
+                Arguments.of("resultCode", "", header, headerSummary),
+                Arguments.of("resultCode", "  ", header, headerSummary));
+    }
+
     // ===== 호출하지 않는 경우 =====
 
     @ParameterizedTest(name = "[{0}]")
