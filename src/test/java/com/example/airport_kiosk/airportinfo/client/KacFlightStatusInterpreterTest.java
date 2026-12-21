@@ -96,6 +96,18 @@ class KacFlightStatusInterpreterTest {
         assertThat(result.success()).isTrue();
     }
 
+    @Test
+    @DisplayName("실제 0건 응답(없는 편명 KE9999, item 빈 배열)은 결과 없음이므로 확인 불가, 00·실패로 기록한다")
+    void realNoResultIsUnknown() throws IOException {
+        Interpretation result = interpret(sample("kac/kac-sample-no-result.json"), "KE9999");
+
+        assertThat(result.status()).isEqualTo(FlightStatus.UNKNOWN);
+        assertThat(result.changedTime()).isNull();
+        assertThat(result.resultCode()).isEqualTo("00");
+        assertThat(result.success()).isFalse();
+        assertThat(result.detail()).isEqualTo("요청한 편명의 결과 없음");
+    }
+
     // ===== 직접 만든 응답 =====
     // "결항"은 실제 응답에서 아직 확인하지 못한 가정한 글자다. 실제 글자를 확인하면 이 테스트의 값과 해석 규칙을 함께 고친다.
 

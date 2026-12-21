@@ -85,6 +85,8 @@ Claude Code를 보조 도구로 사용했습니다. 요구사항 정의, 설계 
 | `airline.connect-timeout` | `1s` | 항공사 서버 연결 제한 시간 |
 | `airline.read-timeout` | `3s` | 항공사 응답을 기다리는 제한 시간. 넘으면 504 `AIRLINE_TIMEOUT` |
 | `mock.airline.delay-ms` | `0` | 가상 항공사가 응답하기 전에 기다리는 시간(ms). 연계 타임아웃 확인용 |
+| `mock.kac.status` | `NORMAL` | 가상 공항공사가 응답할 운항 상태: `NORMAL`(정상) · `DELAYED`(지연, 변경 시각 있음) · `DELAYED_NO_TIME`(지연, 변경 시각 미정) · `CANCELLED`(결항) |
+| `mock.kac.delay-ms` | `0` | 가상 공항공사가 응답하기 전에 기다리는 시간(ms). 연계 타임아웃 확인용 |
 | `checkin.open-before` / `checkin.close-before` | `24h` / `1h` | 체크인 가능 시간 (출발 24시간 전 ~ 1시간 전) |
 | `checkin.boarding-before` | `30m` | 탑승 시작 시각 (출발 30분 전, 탑승권에 표시) |
 
@@ -343,6 +345,23 @@ erDiagram
 - 응답 200: `{ pnr, lastName, firstName, baggageAllowanceKg, flightId, flightNo, depAirport, arrAirport, depTime, gate }`
 - 에러: 400 값 누락 · 404 예약 없음(`{ code: RESERVATION_NOT_FOUND, message }`)
 - 참고: 성이 주소와 접속 기록에 남지 않도록 본문으로 받음
+
+### 가상 공항공사 API
+
+공항공사 운항정보 API를 대신하는 API입니다. 응답 구조는 실제 API와 같고, 인증키는 검사하지 않습니다.
+
+| 메서드 | 주소 | 설명 |
+|---|---|---|
+| GET | /mock-kac/info | 운항 편명으로 운항 상태 조회 |
+
+#### GET /mock-kac/info
+
+운항 편명으로 운항 상태 조회 (상태는 `mock.kac.status` 설정값)
+
+- 요청: `?schFln=KE1013&schAirCode=GMP&schIOType=O` (`schFln` 필수)
+- 응답 200: `{ response: { header: { resultCode, resultMsg }, body: { numOfRows, pageNo, totalCount, items: { item: [{ airFln, std, etd, io, line, rmkKor, rmkEng, city, airport }] } } } }`
+- 에러: 400 `schFln` 누락
+- 참고: `std`(예정)와 `etd`(변경)는 `HHmm`. 정상이면 `rmkKor`가 null이고, `etd`는 `DELAYED`일 때만 예정 시각 + 30분. 해당 편이 없으면 오류가 아니라 `item`이 빈 배열. "결항" 글자는 실제 응답에서 확인하지 못한 가정한 값
 
 ### 키오스크 API
 

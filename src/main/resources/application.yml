@@ -36,6 +36,11 @@ mock:
   airline:
     # 가상 항공사 응답 지연(ms). 0이면 바로 응답한다. read-timeout(3s)보다 크게 주면 504 AIRLINE_TIMEOUT을 재현할 수 있다
     delay-ms: 0
+  kac:
+    # 가상 공항공사가 응답할 운항 상태: NORMAL, DELAYED(변경 시각 있음), DELAYED_NO_TIME(변경 시각 미정), CANCELLED
+    status: NORMAL
+    # 가상 공항공사 응답 지연(ms). kac.read-timeout(2s)보다 크게 주면 운항 상태가 UNKNOWN이 되는 것을 재현할 수 있다
+    delay-ms: 0
 
 checkin:
   # 체크인은 출발 24시간 전부터 1시간 전까지 가능하다
