@@ -77,6 +77,26 @@ Claude Code를 보조 도구로 사용했습니다. 요구사항 정의, 설계 
 - `docker compose down`은 Oracle을 종료하고, `docker compose down -v`는 DB 데이터까지 지웁니다.
 - DB 비밀번호는 처음 실행할 때 정해집니다. 나중에 `.env`의 비밀번호를 바꾸려면 `docker compose down -v` 후 다시 실행합니다.
 
+### 실제 운항정보 API 사용 (선택)
+
+인증키가 없어도 그대로 실행됩니다. 기본 설정은 같은 애플리케이션 안의 [가상 공항공사 API](#가상-공항공사-api)를 부릅니다. 실제 한국공항공사 API를 부르려면 아래처럼 설정합니다.
+
+1. [공공데이터포털](https://www.data.go.kr)에서 "한국공항공사_실시간 항공기 운항정보 검색_GW"(15160195)를 활용신청하고 일반 인증키를 받습니다.
+2. `.env`에서 아래 두 줄의 맨 앞 `#`을 지우고 키를 넣습니다. 두 줄이 없으면 추가합니다.
+
+   ```properties
+   KAC_BASE_URL=https://apis.data.go.kr/B551178/flight-search
+   KAC_SERVICE_KEY=포털에서_받은_인증키
+   ```
+
+3. 애플리케이션을 다시 시작합니다.
+
+- 주소는 End Point까지만 씁니다. `/info`는 코드가 붙입니다.
+- 인증키는 이미 인코딩된 값(`%2B`, `%3D` 등)입니다. 고치지 않고 그대로 넣습니다.
+- 값 뒤에 같은 줄로 `#` 설명을 붙이지 않습니다. 설명까지 값으로 읽힙니다.
+- 가상 API로 돌아가려면 두 줄을 다시 주석으로 만듭니다. 값만 지우면 기본 주소 대신 빈 주소가 됩니다.
+- 지금은 연계 클라이언트까지 만든 상태라 키를 넣어도 화면은 달라지지 않습니다. 예약 조회 연결은 [#40](https://github.com/kwonminsung0/airport_kiosk/issues/40)에서 진행합니다.
+
 ### 설정 (`application.yml`)
 
 | 항목 | 기본값 | 설명 |
@@ -84,6 +104,11 @@ Claude Code를 보조 도구로 사용했습니다. 요구사항 정의, 설계 
 | `airline.base-url` | `http://localhost:8080/mock-airline` | 연계할 항공사 API 주소 |
 | `airline.connect-timeout` | `1s` | 항공사 서버 연결 제한 시간 |
 | `airline.read-timeout` | `3s` | 항공사 응답을 기다리는 제한 시간. 넘으면 504 `AIRLINE_TIMEOUT` |
+| `kac.base-url` | `http://localhost:8080/mock-kac` | 연계할 공항공사 운항정보 API 주소. `.env`의 `KAC_BASE_URL`로 바꿈 |
+| `kac.service-key` | (빈 값) | 공공데이터포털 인증키. `.env`의 `KAC_SERVICE_KEY`에만 둠 |
+| `kac.airport-code` | `GMP` | 키오스크가 설치된 공항. 이 공항에서 출발하는 편만 조회 |
+| `kac.connect-timeout` | `1s` | 공항공사 서버 연결 제한 시간 |
+| `kac.read-timeout` | `2s` | 공항공사 응답을 기다리는 제한 시간. 넘으면 운항 상태는 `UNKNOWN`(확인 불가) |
 | `mock.airline.delay-ms` | `0` | 가상 항공사가 응답하기 전에 기다리는 시간(ms). 연계 타임아웃 확인용 |
 | `mock.kac.status` | `NORMAL` | 가상 공항공사가 응답할 운항 상태: `NORMAL`(정상) · `DELAYED`(지연, 변경 시각 있음) · `DELAYED_NO_TIME`(지연, 변경 시각 미정) · `CANCELLED`(결항) |
 | `mock.kac.delay-ms` | `0` | 가상 공항공사가 응답하기 전에 기다리는 시간(ms). 연계 타임아웃 확인용 |
