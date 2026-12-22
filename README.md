@@ -4,11 +4,12 @@
 
 ▶ **[시연 영상 보기 (YouTube, 2분 32초)](https://youtu.be/gMaaprBC_Gw)** — 예약 조회 → 좌석·탑승권 → 이미 체크인 → 같은 좌석 동시 선택 → 무게 초과 → 태그 발급 → 연계 타임아웃
 
-공항 셀프체크인·셀프백드랍 플랫폼과 항공사 시스템 연계 업무를 직접 만들어 보며 이해하기 위해 시작했습니다.
+공항 셀프체크인·셀프백드랍 플랫폼과 항공사 및 공항공사 시스템 연계 업무를 직접 만들어 보며 이해하기 위해 시작했습니다.
 
 - **셀프 체크인**: 예약 조회 → 좌석 선택 → 체크인 확정 → QR 탑승권
 - **셀프 백드랍**: 탑승권 확인 → 수하물 무게 판정 → 태그 발급
 - **항공사 시스템 연계**: 가상 항공사 API를 HTTP로 호출하고, 호출마다 연계 이력을 남기며, 장애(502)·지연(504)을 구분해 안내
+- **공항공사 시스템 연계**: 한국공항공사 실시간 운항정보 API로 운항 상태를 확인해 결항이면 체크인을 막고(422), 연계에 실패해도 체크인은 계속
 
 ## 목차
 
@@ -96,7 +97,8 @@ Claude Code를 보조 도구로 사용했습니다. 요구사항 정의, 설계 
 - 인증키는 이미 인코딩된 값(`%2B`, `%3D` 등)입니다. 고치지 않고 그대로 넣습니다.
 - 값 뒤에 같은 줄로 `#` 설명을 붙이지 않습니다. 설명까지 값으로 읽힙니다.
 - 가상 API로 돌아가려면 두 줄을 다시 주석으로 만듭니다. 값만 지우면 기본 주소 대신 빈 주소가 됩니다.
-- 지금은 연계 클라이언트까지 만든 상태라 키를 넣어도 화면은 달라지지 않습니다. 예약 조회 연결은 [#40](https://github.com/kwonminsung0/airport_kiosk/issues/40)에서 진행합니다.
+- 키를 넣으면 예약 조회와 체크인 확정 때 실제 운항 상태를 확인합니다(API 응답의 `flightStatus`). 화면에 운항 상태를 표시하는 작업은 [#41](https://github.com/kwonminsung0/airport_kiosk/issues/41)에서 진행합니다.
+- 실제 API의 응답 시간은 2026-12-22 실측 42~323ms(7회)였습니다(앱 호출 6회의 `elapsed_ms`와 직접 호출 1회). 읽기 제한 시간 2초에 충분한 여유가 있어 그대로 둡니다.
 
 ### 설정 (`application.yml`)
 
@@ -120,6 +122,14 @@ Claude Code를 보조 도구로 사용했습니다. 요구사항 정의, 설계 
 
 ```bash
 ./gradlew bootRun --args='--mock.airline.delay-ms=4000'
+```
+
+결항·지연·운항 정보 확인 불가는 가상 공항공사의 설정으로 재현합니다. `ABC123` / `KIM`으로 예약 조회 API(`POST /api/checkin/reservations/lookup`)를 부르면 결항은 422 `FLIGHT_CANCELLED`, 지연은 200과 변경 시각, 응답 지연은 2초 뒤 200과 `UNKNOWN`으로 끝납니다. `.env`에 실제 API 주소를 넣었다면 `--kac.base-url=http://localhost:8080/mock-kac`를 함께 줍니다.
+
+```bash
+./gradlew bootRun --args='--mock.kac.status=CANCELLED'
+./gradlew bootRun --args='--mock.kac.status=DELAYED'
+./gradlew bootRun --args='--mock.kac.delay-ms=3000'
 ```
 
 ### 시연 데이터
@@ -152,11 +162,13 @@ flowchart TD
     B -- "예약 없음" --> E1["404 RESERVATION_NOT_FOUND"]
     B -- "장애·지연" --> E2["502 AIRLINE_ERROR / 504 AIRLINE_TIMEOUT"]
     B -- "예약 있음" --> C{"이미 체크인했나?"}
-    C -- "예" --> P1["기존 탑승권 보기"]
+    C -- "예" --> P1["기존 탑승권 보기<br>(운항 상태도 함께 응답, 결항이어도 오류 아님)"]
     C -- "아니오" --> D{"체크인 가능 시간인가?<br>출발 24시간 전 ~ 1시간 전"}
     D -- "아니오" --> E3["422 CHECKIN_NOT_AVAILABLE<br>시작 시각 또는 카운터 문의 안내"]
-    D -- "예" --> S["좌석 선택"]
-    S --> F["확정: 항공사에서 예약 다시 확인"]
+    D -- "예" --> K{"공항공사 API로 운항 상태 확인"}
+    K -- "결항" --> E6["422 FLIGHT_CANCELLED<br>카운터 문의 안내"]
+    K -- "정상 · 지연(변경 시각) · 확인 불가" --> S["좌석 선택"]
+    S --> F["확정: 항공사에서 예약 다시 확인<br>→ 이미 체크인 → 시간 → 운항 상태 (조회와 같은 순서)"]
     F --> T["한 트랜잭션<br>좌석 배정 → 체크인 기록 → 탑승권 생성"]
     T -- "좌석을 먼저 배정받은 승객이 있음" --> E4["409 SEAT_ALREADY_TAKEN<br>좌석 화면으로 돌아가 다시 선택"]
     T -- "같은 예약이 먼저 체크인됨" --> E5["409 ALREADY_CHECKED_IN<br>다시 조회하면 탑승권 보기"]
@@ -169,7 +181,8 @@ flowchart TD
 2. 키오스크 서버가 가상 항공사 API를 HTTP로 호출해 예약과 항공편을 확인하고, 호출 결과를 연계 로그에 남깁니다.
 3. 이미 체크인했는지 확인합니다. 이미 체크인한 예약은 오류가 아니라 상태로 보고, 체크인 가능 시간을 확인하지 않고 기존 탑승권 번호를 돌려줍니다.
    체크인 전이면 체크인 가능 시간(출발 24시간 전 ~ 1시간 전)인지 확인합니다.
-4. 체크인할 수 있으면 예약 정보를 보여 줍니다. 이미 체크인한 예약이면 안내와 [탑승권 보기]를 보여 주고, 누르면 발급된 탑승권 화면으로 이동합니다. 체크인 시작 전이면 시작 시각을, 마감 후면 항공사 카운터 문의를 안내합니다.
+4. 체크인 가능 시간이면 공항공사 운항정보 API로 운항 상태를 확인합니다. 결항이면 422로 막고, 지연이면 변경 시각을 함께 응답하며, 연계에 실패하면 `UNKNOWN`으로 응답하고 계속합니다. 이미 체크인한 예약도 운항 상태를 함께 응답합니다([공항공사 운항정보 연계](#공항공사-운항정보-연계)). 화면 표시는 #41에서 추가합니다.
+5. 체크인할 수 있으면 예약 정보를 보여 줍니다. 이미 체크인한 예약이면 안내와 [탑승권 보기]를 보여 주고, 누르면 발급된 탑승권 화면으로 이동합니다. 체크인 시작 전이면 시작 시각을, 마감 후면 항공사 카운터 문의를 안내합니다.
 
 | 예약 조회 | 이미 체크인한 예약 조회 |
 |---|---|
@@ -185,7 +198,7 @@ flowchart TD
 ### 체크인 확정
 
 1. 확정 화면에서 고른 좌석과 예약 정보를 확인하고 [체크인하기]를 누릅니다. 응답을 기다리는 동안 버튼을 끄고 이동 링크를 숨겨 두 번 요청하지 않게 합니다.
-2. 서버는 항공사에서 예약을 다시 확인한 뒤(트랜잭션 밖), 좌석 배정·체크인 기록·탑승권 생성을 한 트랜잭션으로 처리합니다.
+2. 서버는 항공사에서 예약을 다시 확인하고, 조회와 같은 순서(이미 체크인 → 체크인 가능 시간 → 운항 상태)로 다시 확인한 뒤 좌석 배정·체크인 기록·탑승권 생성을 한 트랜잭션으로 처리합니다. 항공사·공항공사 호출은 트랜잭션 밖에서 끝내, 외부 응답을 기다리는 동안 DB 연결을 잡고 있지 않습니다. 결항이면 트랜잭션을 시작하지 않고 422로 끝납니다(화면만 막으면 확정 요청을 직접 보내 우회할 수 있으므로 서버가 다시 막습니다).
 3. 그사이 다른 승객이 같은 좌석을 먼저 배정받았으면(409 SEAT_ALREADY_TAKEN) 좌석 화면으로 돌아가 배치를 다시 불러오고, 안내를 하단 띠에 한 번 보여 줍니다.
 4. 그사이 다른 곳에서 체크인했으면(409 ALREADY_CHECKED_IN) 조회 화면으로 돌아가, 다시 조회하면 탑승권을 볼 수 있다고 안내합니다.
 
@@ -265,6 +278,61 @@ sequenceDiagram
 | 읽기 타임아웃 (`airline.read-timeout` 3s) | `TIMEOUT` / N | 504 `AIRLINE_TIMEOUT` |
 
 서버 로그에는 실패 원인을 남기되, 이름·응답 본문처럼 개인정보가 들어갈 수 있는 값은 남기지 않습니다.
+
+### 공항공사 운항정보 연계
+
+키오스크 서버는 예약 조회와 체크인 확정 때 한국공항공사 실시간 운항정보 API로 운항 상태를 확인합니다. 기본 설정은 같은 애플리케이션 안의 가상 공항공사 API를 부르고, `.env`에 실제 주소와 인증키를 넣으면 실제 API를 부릅니다([실행 방법](#실제-운항정보-api-사용-선택)). 키오스크 코드는 연계 클라이언트(`KacFlightClient`)로만 HTTP 호출합니다.
+
+- 탑승권·화면에는 가상 항공사 편명(ZZ101)을 쓰고, 운항 상태 조회에만 `FLIGHT.ops_flight_no`의 실제 운항 편명(KE1013)을 씁니다. 공동운항의 판매 편명·운항 편명과 같은 구조입니다.
+- **항공사 연계는 필수, 공항공사 연계는 부가 정보입니다.** 예약 정보가 없으면 체크인할 수 없으므로 항공사 연계가 실패하면 502/504로 막습니다. 운항 상태는 없어도 체크인할 수 있으므로 공항공사 연계가 실패하면 `UNKNOWN`(확인 불가)으로 응답하고 계속합니다.
+
+```mermaid
+sequenceDiagram
+    participant K as 키오스크 화면
+    participant S as 키오스크 서버 (KacFlightClient)
+    participant DB as FLIGHT / INTERFACE_LOG
+    participant A as 공항공사 운항정보 API
+    K->>S: 예약 조회 / 체크인 확정
+    Note over S: 항공사 확인 → 이미 체크인 → 체크인 가능 시간을 통과한 뒤
+    S->>DB: 운항 편명 조회 (ops_flight_no)
+    alt 운항 편명 없음
+        S->>S: 호출하지 않고 UNKNOWN (연계 로그 없음)
+    else 운항 편명 있음
+        S->>A: GET /info?serviceKey=…&schFln=KE1013&schAirCode=GMP&schIOType=O&type=json
+        alt 2초 안에 응답
+            A-->>S: 운항 상태(rmkKor), 예정·변경 시각(std·etd)
+        else 2초 안에 응답 없음
+            S->>S: 읽기 타임아웃 → UNKNOWN
+        end
+        S->>DB: 연계명, 운항 편명, 결과 코드, 성공 여부, 소요 시간(ms) (인증키는 남기지 않음)
+    end
+    S-->>K: flightStatus { status, changedTime } 또는 422 FLIGHT_CANCELLED
+```
+
+**검사 순서:** 항공사 예약 확인 → 이미 체크인 → 체크인 가능 시간 → 운항 상태
+
+| 상황 | 예약 조회 | 체크인 확정 |
+|---|---|---|
+| 이미 체크인 + 결항 | 200 + 탑승권 번호 + `flightStatus.status: CANCELLED` (이미 체크인은 오류가 아니라 상태) | 409 `ALREADY_CHECKED_IN` (공항공사 호출 안 함) |
+| 체크인 시간 밖 + 결항 | 422 `CHECKIN_NOT_AVAILABLE` (공항공사 호출 안 함) | 같음 |
+| 체크인 가능 + 결항 | 422 `FLIGHT_CANCELLED` | 422 `FLIGHT_CANCELLED` (트랜잭션 시작 전) |
+
+결항을 맨 앞에서 보지 않는 이유: 실제 API는 날짜를 지정할 수 없어 **오늘** 같은 편명의 상태만 줍니다. 출발까지 24시간 넘게 남은 예약에서 결항을 먼저 보면, 오늘 같은 편명의 결항으로 다른 날 승객을 잘못 막을 수 있습니다.
+
+| 공항공사 호출 결과 | 연계 로그 (결과 코드 / 성공 여부) | 운항 상태 |
+|---|---|---|
+| `rmkKor`가 비어 있음(수속 전) 또는 수속중·탑승중·출발 등 | `00` / Y | `NORMAL` |
+| `rmkKor` "지연" | `00` / Y | `DELAYED` + 변경 시각(`etd`, 없으면 null) |
+| `rmkKor` "결항" (실제 응답에서 확인하지 못한 가정한 글자) | `00` / Y | `CANCELLED` |
+| 목록에 없는 `rmkKor` | `00` / Y (값은 경고 로그로 남김) | `UNKNOWN` |
+| 요청한 편명의 결과 없음 | `00` / N | `UNKNOWN` |
+| 인증 오류 등 게이트웨이 오류 | `returnReasonCode`(예: `30`) / N | `UNKNOWN` |
+| 그 밖의 HTTP 오류, 응답 형식 이상, 연결 실패 | 상태 코드 또는 `ERROR` / N | `UNKNOWN` |
+| 읽기 타임아웃 (`kac.read-timeout` 2s) | `TIMEOUT` / N | `UNKNOWN` |
+
+- 상태는 `rmkKor`로만 판단하고, `std`와 `etd`의 차이로 지연을 판단하지 않습니다. 2026-12-22 실제 응답의 KE1013은 `std` 0630, `etd` 0647이었지만 `rmkKor`는 "출발"이라 `NORMAL`로 응답했습니다.
+- 공공데이터포털 인증키는 이미 인코딩된 값이라 공항공사 요청 주소는 다시 인코딩하지 않습니다(`%`가 `%25`로 바뀌면 인증 오류). 통신 오류 메시지에는 키가 든 요청 주소가 담기므로, 서버 로그에는 예외 종류 이름만 남깁니다.
+- 2026-12-22 실제 API 확인: 실측 42~323ms(7회), `Content-Type: application/json`, 연계 로그 `00` / Y, 앱 로그·연계 로그에 인증키 0건.
 
 ## ERD
 
@@ -393,7 +461,7 @@ erDiagram
 
 | 메서드 | 주소 | 설명 |
 |---|---|---|
-| POST | /api/checkin/reservations/lookup | 예약 조회와 체크인 가능 여부 확인 |
+| POST | /api/checkin/reservations/lookup | 예약 조회와 체크인 가능 여부·운항 상태 확인 |
 | GET | /api/checkin/flights/{flightId}/seats | 좌석 배치도 조회 |
 | POST | /api/checkin | 체크인 확정과 탑승권 발급 |
 | GET | /api/checkin/boarding-passes/{boardingPassNo} | 탑승권 조회 |
@@ -405,9 +473,9 @@ erDiagram
 예약 조회와 체크인 가능 여부 확인 (출발 24시간 전 ~ 1시간 전)
 
 - 요청: `{ pnr, lastName }`
-- 응답 200: `{ pnr, lastName, firstName, flightId, flightNo, depAirport, arrAirport, depTime, gate, checkedIn, boardingPassNo }` (체크인 전이면 `checkedIn: false`, `boardingPassNo: null`)
-- 에러: 400 INVALID_INPUT · 404 RESERVATION_NOT_FOUND · 422 CHECKIN_NOT_AVAILABLE · 502 AIRLINE_ERROR · 504 AIRLINE_TIMEOUT
-- 참고: 이미 체크인한 예약은 오류가 아니라 200 + `checkedIn: true`와 탑승권 번호로 응답하고, 체크인 가능 시간은 확인하지 않음
+- 응답 200: `{ pnr, lastName, firstName, flightId, flightNo, depAirport, arrAirport, depTime, gate, checkedIn, boardingPassNo, flightStatus: { status, changedTime } }` (체크인 전이면 `checkedIn: false`, `boardingPassNo: null`). `status`는 `NORMAL` · `DELAYED` · `CANCELLED` · `UNKNOWN`, `changedTime`은 지연일 때의 변경 시각(`"HH:mm:ss"`, 미정이면 null)
+- 에러: 400 INVALID_INPUT · 404 RESERVATION_NOT_FOUND · 422 CHECKIN_NOT_AVAILABLE · 422 FLIGHT_CANCELLED · 502 AIRLINE_ERROR · 504 AIRLINE_TIMEOUT
+- 참고: 이미 체크인한 예약은 오류가 아니라 200 + `checkedIn: true`와 탑승권 번호로 응답하고, 체크인 가능 시간은 확인하지 않음. 운항 상태도 함께 응답하며 결항이어도 오류가 아니라 `status: CANCELLED`로 응답. 운항정보 연계 실패는 오류가 아니라 `status: UNKNOWN`으로 응답하고 체크인할 수 있음. 검사 순서는 [공항공사 운항정보 연계](#공항공사-운항정보-연계) 참고
 
 #### GET /api/checkin/flights/{flightId}/seats
 
@@ -423,16 +491,16 @@ erDiagram
 체크인 확정과 탑승권 발급
 
 - 요청: `{ pnr, lastName, seatId }`
-- 응답 201 Created: `{ boardingPassNo, lastName, firstName, flightNo, depAirport, arrAirport, depTime, seatNo, gate, boardingTime }` (탑승 시각 = 출발 30분 전)
-- 에러: 400 INVALID_INPUT · 404 RESERVATION_NOT_FOUND · 404 SEAT_NOT_FOUND · 409 ALREADY_CHECKED_IN · 409 SEAT_ALREADY_TAKEN · 422 CHECKIN_NOT_AVAILABLE · 502 AIRLINE_ERROR · 504 AIRLINE_TIMEOUT
-- 참고: 항공사에서 예약을 다시 확인한 뒤(트랜잭션 밖) 좌석 배정·체크인 기록·탑승권 생성을 한 트랜잭션으로 처리
+- 응답 201 Created: `{ boardingPassNo, lastName, firstName, flightNo, depAirport, arrAirport, depTime, seatNo, gate, boardingTime, flightStatus: { status, changedTime } }` (탑승 시각 = 출발 30분 전)
+- 에러: 400 INVALID_INPUT · 404 RESERVATION_NOT_FOUND · 404 SEAT_NOT_FOUND · 409 ALREADY_CHECKED_IN · 409 SEAT_ALREADY_TAKEN · 422 CHECKIN_NOT_AVAILABLE · 422 FLIGHT_CANCELLED · 502 AIRLINE_ERROR · 504 AIRLINE_TIMEOUT
+- 참고: 항공사 재확인 → 이미 체크인(409, 공항공사 호출 안 함) → 체크인 가능 시간 → 운항 상태(결항이면 422)를 트랜잭션 밖에서 확인한 뒤, 좌석 배정·체크인 기록·탑승권 생성을 한 트랜잭션으로 처리. 운항정보 연계 실패는 `status: UNKNOWN`으로 응답하고 체크인함
 
 #### GET /api/checkin/boarding-passes/{boardingPassNo}
 
 탑승권 조회 (탑승권 번호는 짐작하기 어려운 무작위 10자)
 
 - 요청: 주소의 `boardingPassNo`
-- 응답 200: POST /api/checkin의 응답과 같음
+- 응답 200: POST /api/checkin의 응답과 같음. 단 공항공사를 부르지 않아 `flightStatus`는 null
 - 에러: 404 BOARDING_PASS_NOT_FOUND
 - 참고: 예약번호(pnr)는 응답하지 않음
 
@@ -458,7 +526,7 @@ erDiagram
 
 ## 테스트
 
-`./gradlew test`로 실행합니다 (JUnit 테스트 381개). 테스트는 Oracle 호환 모드의 H2(`MODE=Oracle`)를 쓰고, H2와 Oracle이 다르게 동작할 수 있는 매퍼·동시성 테스트는 실제 Oracle에서도 실행해 확인합니다.
+`./gradlew test`로 실행합니다 (JUnit 테스트 406개). 테스트는 Oracle 호환 모드의 H2(`MODE=Oracle`)를 쓰고, H2와 Oracle이 다르게 동작할 수 있는 매퍼·동시성 테스트는 실제 Oracle에서도 실행해 확인합니다.
 
 ### 요구사항별 검증
 
@@ -472,6 +540,7 @@ erDiagram
 | 연계 이력 로그 | 성공 Y·실패 N, 소요 시간 기록, 호출한 쪽이 롤백돼도 로그는 남음 | `InterfaceLogServiceTest`<br>`AirlineClientTest` |
 | 연계 장애 | 서버 오류·연결 실패·응답 형식 오류는 502, 응답 지연은 504. 서버 로그에 개인정보를 남기지 않음 | `AirlineClientTest`<br>`AirlineTimeoutIntegrationTest` |
 | 공항공사 운항정보 연계 | 실제 응답 샘플로 정상·지연 해석(결항 글자는 가정한 값), 모르는 상태 값·오류·타임아웃·결과 없음은 `UNKNOWN`, 운항 편명이 없으면 호출하지 않음, 인증키를 두 번 인코딩하지 않음, 로그에 인증키를 남기지 않음 | `KacFlightStatusInterpreterTest`<br>`KacFlightClientTest`<br>`KacFlightClientIntegrationTest`<br>`MockKacControllerTest`<br>`MockKacMapperTest` |
+| 운항 상태에 따른 체크인 처리 | 결항이면 예약 조회·체크인 확정 모두 422 `FLIGHT_CANCELLED`(확정은 트랜잭션을 시작하지 않음), 지연이면 체크인하고 응답에 변경 시각(없으면 null), 연계 실패·운항 편명 없음은 `UNKNOWN`으로 체크인 성공. 검사 순서(이미 체크인 → 체크인 가능 시간 → 운항 상태)를 테스트 이름에 `[검사 순서]`로 표시, 시간 밖·이미 체크인이면 공항공사를 부르지 않음. 테스트는 `.env`의 실제 주소·인증키가 아니라 테스트용 주소와 가짜 키를 씀 | `CheckinServiceImplTest`(Mockito로 `KacFlightClient` 대체)<br>`CheckinControllerTest`<br>`CheckinFlightStatusIntegrationTest`(실제 클라이언트, 연결 실패 주소)<br>`KacTestPropertiesTest` |
 | 셀프 백드랍 | 체크인한 탑승권만 통과, 허용량 이하(같은 무게 포함)면 태그 발급, 초과면 422와 초과 무게 안내, 무게 경계값 | `BagdropServiceImplTest`<br>`BagdropControllerTest`<br>`BaggageMapperTest` |
 
 ### 동시성·장애 검증
@@ -495,6 +564,11 @@ erDiagram
 
 - 방법: 실제 HTTP로 가상 항공사 응답을 4000ms 늦추고, 읽기 타임아웃 3초로 호출 (`AirlineTimeoutIntegrationTest`)
 - 결과: `AIRLINE_TIMEOUT`(504), 연계 로그 `TIMEOUT` / N, 소요 시간 3초 이상 4초 미만 (타임아웃에서 끊김)
+
+#### 외부 호출과 트랜잭션
+
+- 방법: 체크인 확정에서 항공사 호출·공항공사 호출·좌석 배정이 일어나는 순간에 트랜잭션이 열려 있는지 기록 (`CheckinExternalCallTransactionTest`)
+- 결과: 항공사 `false`, 공항공사 `false`, 좌석 배정 `true`. 외부 응답을 기다리는 동안 DB 연결을 잡지 않음. 확정 서비스에 `@Transactional`을 붙이면 세 값이 모두 `true`가 되어 테스트가 실패하는 것을 확인
 
 ### 화면 확인
 
@@ -545,7 +619,7 @@ SPRING_DATASOURCE_USERNAME=$APP_USER SPRING_DATASOURCE_PASSWORD=$APP_USER_PASSWO
 ### 알려진 한계
 
 - **연계 전체 시간 제한이 없습니다.** `airline.read-timeout`(3s)과 `kac.read-timeout`(2s)은 한 번 읽을 때 기다리는 시간이라, 상대 시스템이 응답을 조금씩 계속 보내면 전체가 제한 시간을 넘어도 끊기지 않습니다.
-- **실제 운항정보 API는 오늘 운항편만 조회합니다.** 날짜를 지정할 수 없어, 내일 출발하는 편은 같은 편명의 오늘 상태가 조회될 수 있습니다.
+- **실제 운항정보 API는 오늘 운항편만 조회합니다.** 날짜를 지정할 수 없어, 내일 출발하는 편은 같은 편명의 오늘 상태가 조회될 수 있습니다. 체크인 가능 시간을 운항 상태보다 먼저 확인해 출발까지 24시간 넘게 남은 예약은 조회하지 않지만, 체크인 가능 시간 안의 내일 출발편(예: 오늘 저녁에 조회한 내일 아침 편)은 여전히 오늘 상태를 받을 수 있습니다.
 - **결항 처리는 가정한 글자를 기준으로 합니다.** 정상·지연 글자는 실제 응답에서 확인했지만 "결항"은 아직 확인하지 못했습니다. 실제 글자가 다르면 `UNKNOWN`(확인 불가)이 되고, 그 값을 경고 로그로 남깁니다.
 - **좌석 배치도는 10행 기준입니다.** 동체를 옆으로 눕힌 가로형이라 1920 화면에 10행이 들어가고, 좌석을 44px까지 줄여도 13행이 한계입니다. 행이 더 많은 항공기는 가로 스크롤이나 구역 나누기가 필요합니다.
 - **통로 위치는 3-3 배치에서만 맞습니다.** 좌석 열 문자는 서버가 준 좌석 번호에서 꺼내지만, 통로 위치와 열 수는 항공편의 `seat_cols`로 계산합니다. `seat_cols`와 실제 열 문자 수가 다르면 어긋납니다.
