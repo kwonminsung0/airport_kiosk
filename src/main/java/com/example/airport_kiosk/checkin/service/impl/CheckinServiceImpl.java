@@ -2,12 +2,17 @@ package com.example.airport_kiosk.checkin.service.impl;
 
 import com.example.airport_kiosk.airline.client.AirlineClient;
 import com.example.airport_kiosk.airline.client.AirlineReservation;
+import com.example.airport_kiosk.airportinfo.client.KacFlightClient;
+import com.example.airport_kiosk.airportinfo.dto.FlightStatus;
+import com.example.airport_kiosk.airportinfo.dto.FlightStatusResponse;
 import com.example.airport_kiosk.checkin.dto.BoardingPassResponse;
 import com.example.airport_kiosk.checkin.dto.ReservationLookupResponse;
 import com.example.airport_kiosk.checkin.mapper.BoardingPassMapper;
 import com.example.airport_kiosk.checkin.mapper.CheckinMapper;
+import com.example.airport_kiosk.checkin.mapper.SeatMapper;
 import com.example.airport_kiosk.checkin.service.CheckinCompletionService;
 import com.example.airport_kiosk.checkin.service.CheckinService;
+import com.example.airport_kiosk.checkin.vo.FlightVO;
 import com.example.airport_kiosk.common.exception.BusinessException;
 import com.example.airport_kiosk.common.exception.ErrorCode;
 import java.time.Clock;
@@ -18,49 +23,64 @@ import java.time.temporal.ChronoUnit;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-/** 체크인 업무의 순서를 정한다. 항공사 호출이 있어 트랜잭션을 걸지 않는다 (트랜잭션은 CheckinCompletionService) */
+/**
+ * 체크인 업무의 순서를 정한다. 항공사·공항공사 호출이 있어 트랜잭션을 걸지 않는다 (트랜잭션은 CheckinCompletionService).
+ * 외부 응답을 기다리는 동안 DB 연결을 잡고 있지 않기 위해서다
+ */
 @Service
 public class CheckinServiceImpl implements CheckinService {
 
     private static final DateTimeFormatter OPENS_AT_FORMAT = DateTimeFormatter.ofPattern("M월 d일 HH:mm");
 
     private final AirlineClient airlineClient;
+    private final KacFlightClient kacFlightClient;
     private final CheckinMapper checkinMapper;
     private final CheckinCompletionService checkinCompletionService;
     private final BoardingPassMapper boardingPassMapper;
+    private final SeatMapper seatMapper;
     private final Clock clock;
     private final Duration openBefore;
     private final Duration closeBefore;
 
     public CheckinServiceImpl(
             AirlineClient airlineClient,
+            KacFlightClient kacFlightClient,
             CheckinMapper checkinMapper,
             CheckinCompletionService checkinCompletionService,
             BoardingPassMapper boardingPassMapper,
+            SeatMapper seatMapper,
             Clock clock,
             @Value("${checkin.open-before}") Duration openBefore,
             @Value("${checkin.close-before}") Duration closeBefore) {
         this.airlineClient = airlineClient;
+        this.kacFlightClient = kacFlightClient;
         this.checkinMapper = checkinMapper;
         this.checkinCompletionService = checkinCompletionService;
         this.boardingPassMapper = boardingPassMapper;
+        this.seatMapper = seatMapper;
         this.clock = clock;
         this.openBefore = openBefore;
         this.closeBefore = closeBefore;
     }
 
-    // 확인 순서: 항공사에서 예약번호·성 확인 → 이미 체크인했는지 → 체크인 가능 시간
-    // 이미 체크인했으면 오류가 아니라 상태로 보고 탑승권 번호를 돌려준다. 시간은 확인하지 않는다
-    // (탑승권을 이미 받은 승객에게 "체크인 시간이 아닙니다"라고 안내하면 체크인이 안 된 줄 알 수 있다)
+    // 확인 순서: ① 항공사에서 예약번호·성 확인 → ② 이미 체크인했는지 → ③ 체크인 가능 시간 → ④ 운항 상태
+    // ② 이미 체크인했으면 오류가 아니라 상태로 보고 탑승권 번호와 운항 상태를 돌려준다. 시간은 확인하지 않는다
+    //   (탑승권을 이미 받은 승객에게 "체크인 시간이 아닙니다"라고 안내하면 체크인이 안 된 줄 알 수 있다).
+    //   결항이어도 오류로 막지 않고 상태(CANCELLED)로 알린다
+    // ④ 운항 상태를 시간보다 뒤에 보는 이유: 공항공사 API는 날짜를 지정할 수 없어 오늘 같은 편명의 상태만 준다.
+    //   시간 밖(특히 시작 전) 예약에서 먼저 보면 오늘의 결항으로 다른 날 승객을 막을 수 있다
     @Override
     public ReservationLookupResponse lookupReservation(String pnr, String lastName) {
         AirlineReservation reservation = airlineClient.findReservation(pnr, lastName);
         String boardingPassNo = boardingPassMapper.findBoardingPassNoByPnr(pnr);
         if (boardingPassNo != null) {
-            return ReservationLookupResponse.from(reservation, boardingPassNo);
+            return ReservationLookupResponse.from(reservation, boardingPassNo,
+                    findFlightStatus(reservation.getFlightId()));
         }
         validateCheckinTime(reservation.getDepTime());
-        return ReservationLookupResponse.from(reservation, null);
+        FlightStatusResponse flightStatus = findFlightStatus(reservation.getFlightId());
+        rejectIfCancelled(flightStatus);
+        return ReservationLookupResponse.from(reservation, null, flightStatus);
     }
 
     // 조회 화면을 지난 뒤 시간이 흘렀거나 다른 곳에서 체크인했을 수 있어, 조회와 같은 확인을 다시 한다
@@ -91,6 +111,22 @@ public class CheckinServiceImpl implements CheckinService {
         }
         validateCheckinTime(reservation.getDepTime());
         return reservation;
+    }
+
+    // 운항 편명은 공용 FLIGHT 테이블에서 읽는다 (항공사 예약 응답에는 없다).
+    // 연계 실패·운항 편명 없음은 KacFlightClient가 UNKNOWN으로 돌려주므로 여기서는 예외가 나지 않는다
+    private FlightStatusResponse findFlightStatus(Long flightId) {
+        FlightVO flight = seatMapper.findFlightById(flightId);
+        // 항공사가 준 항공편이 FLIGHT에 없으면 운항 편명을 모르는 것과 같게 본다 (UNKNOWN, 체크인은 계속)
+        String opsFlightNo = flight == null ? null : flight.getOpsFlightNo();
+        return kacFlightClient.findFlightStatus(opsFlightNo);
+    }
+
+    // 결항만 막는다. 지연은 안내만 하고, 확인 불가(UNKNOWN)는 부가 정보가 없을 뿐이라 체크인을 계속한다
+    private void rejectIfCancelled(FlightStatusResponse flightStatus) {
+        if (flightStatus.getStatus() == FlightStatus.CANCELLED) {
+            throw new BusinessException(ErrorCode.FLIGHT_CANCELLED);
+        }
     }
 
     // 시작 시각과 마감 시각 정각은 체크인할 수 있다

@@ -12,12 +12,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.example.airport_kiosk.airportinfo.dto.FlightStatus;
+import com.example.airport_kiosk.airportinfo.dto.FlightStatusResponse;
 import com.example.airport_kiosk.checkin.dto.BoardingPassResponse;
 import com.example.airport_kiosk.checkin.dto.ReservationLookupResponse;
 import com.example.airport_kiosk.checkin.service.CheckinService;
 import com.example.airport_kiosk.common.exception.BusinessException;
 import com.example.airport_kiosk.common.exception.ErrorCode;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -55,20 +58,36 @@ class CheckinControllerTest {
                 .andExpect(jsonPath("$.flightNo").value("ZZ101"))
                 .andExpect(jsonPath("$.depTime").value("2026-11-26T17:00:00"))
                 .andExpect(jsonPath("$.checkedIn").value(false))
-                .andExpect(jsonPath("$.boardingPassNo").value(nullValue()));
+                .andExpect(jsonPath("$.boardingPassNo").value(nullValue()))
+                .andExpect(jsonPath("$.flightStatus.status").value("NORMAL"))
+                .andExpect(jsonPath("$.flightStatus.changedTime").value(nullValue()));
     }
 
     @Test
-    @DisplayName("이미 체크인한 예약을 조회하면 오류가 아니라 200과 체크인 여부·탑승권 번호를 응답한다")
+    @DisplayName("지연이면 200과 운항 상태 DELAYED, 변경 시각(HH:mm:ss)을 응답한다")
+    void returnsDelayedFlightStatus() throws Exception {
+        when(checkinService.lookupReservation(anyString(), anyString())).thenReturn(new ReservationLookupResponse(
+                "ABC123", "KIM", "MINSU", 1L, "ZZ101", "GMP", "CJU", LocalDateTime.of(2026, 11, 26, 17, 0), "12",
+                false, null, new FlightStatusResponse(FlightStatus.DELAYED, LocalTime.of(17, 30))));
+
+        lookup("{\"pnr\":\"ABC123\",\"lastName\":\"KIM\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.flightStatus.status").value("DELAYED"))
+                .andExpect(jsonPath("$.flightStatus.changedTime").value("17:30:00"));
+    }
+
+    @Test
+    @DisplayName("이미 체크인한 예약을 조회하면 결항이어도 오류가 아니라 200과 체크인 여부·탑승권 번호·운항 상태를 응답한다")
     void returnsCheckedInReservation() throws Exception {
         when(checkinService.lookupReservation(anyString(), anyString())).thenReturn(new ReservationLookupResponse(
                 "STU111", "YOON", "SEOYEON", 1L, "ZZ101", "ICN", "NRT", LocalDateTime.of(2026, 11, 26, 17, 0), "12",
-                true, "H7KQ3XW2PA"));
+                true, "H7KQ3XW2PA", new FlightStatusResponse(FlightStatus.CANCELLED, null)));
 
         lookup("{\"pnr\":\"STU111\",\"lastName\":\"YOON\"}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.checkedIn").value(true))
-                .andExpect(jsonPath("$.boardingPassNo").value("H7KQ3XW2PA"));
+                .andExpect(jsonPath("$.boardingPassNo").value("H7KQ3XW2PA"))
+                .andExpect(jsonPath("$.flightStatus.status").value("CANCELLED"));
     }
 
     @Test
@@ -131,6 +150,7 @@ class CheckinControllerTest {
     @CsvSource({
             "RESERVATION_NOT_FOUND, 404",
             "CHECKIN_NOT_AVAILABLE, 422",
+            "FLIGHT_CANCELLED, 422",
             "AIRLINE_ERROR, 502",
             "AIRLINE_TIMEOUT, 504"
     })
@@ -268,7 +288,7 @@ class CheckinControllerTest {
     private void givenReservation() {
         when(checkinService.lookupReservation(anyString(), anyString())).thenReturn(new ReservationLookupResponse(
                 "ABC123", "KIM", "MINSU", 1L, "ZZ101", "ICN", "NRT", LocalDateTime.of(2026, 11, 26, 17, 0), "12",
-                false, null));
+                false, null, new FlightStatusResponse(FlightStatus.NORMAL, null)));
     }
 
     private ResultActions lookup(String body) throws Exception {

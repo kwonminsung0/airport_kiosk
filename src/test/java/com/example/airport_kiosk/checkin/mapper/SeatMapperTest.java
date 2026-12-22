@@ -25,13 +25,20 @@ class SeatMapperTest {
     private JdbcTemplate jdbcTemplate;
 
     @Test
-    @DisplayName("항공편 ID로 항공편과 좌석 행·열 수를 조회한다")
+    @DisplayName("항공편 ID로 항공편과 운항 편명, 좌석 행·열 수를 조회한다")
     void findsFlight() {
         FlightVO flight = seatMapper.findFlightById(flightId("ZZ101"));
 
         assertThat(flight.getFlightNo()).isEqualTo("ZZ101");
+        assertThat(flight.getOpsFlightNo()).isEqualTo("KE1013");
         assertThat(flight.getSeatRows()).isEqualTo(10);
         assertThat(flight.getSeatCols()).isEqualTo(6);
+    }
+
+    @Test
+    @DisplayName("운항 편명이 없는 항공편(시연 데이터 ZZ102)은 운항 편명이 null이다")
+    void returnsNullOpsFlightNo() {
+        assertThat(seatMapper.findFlightById(flightId("ZZ102")).getOpsFlightNo()).isNull();
     }
 
     @Test

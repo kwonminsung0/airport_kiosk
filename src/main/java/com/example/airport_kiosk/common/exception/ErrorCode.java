@@ -17,6 +17,7 @@ public enum ErrorCode {
     SEAT_ALREADY_TAKEN(HttpStatus.CONFLICT, "이미 선택된 좌석입니다. 다른 좌석을 선택해 주세요."),
     BAGGAGE_ALREADY_REGISTERED(HttpStatus.CONFLICT, "이미 수하물을 등록한 탑승권입니다."),
     CHECKIN_NOT_AVAILABLE(HttpStatus.UNPROCESSABLE_CONTENT, "지금은 체크인할 수 있는 시간이 아닙니다."),
+    FLIGHT_CANCELLED(HttpStatus.UNPROCESSABLE_CONTENT, "결항된 항공편입니다. 항공사 카운터로 문의해 주세요."),
     OVERWEIGHT(HttpStatus.UNPROCESSABLE_CONTENT, "무료 수하물 허용량을 초과했습니다. 짐을 줄이거나 카운터로 문의해 주세요."),
     AIRLINE_ERROR(HttpStatus.BAD_GATEWAY, "항공사 시스템에 문제가 있습니다. 잠시 후 다시 시도하거나 카운터로 문의해 주세요."),
     AIRLINE_TIMEOUT(HttpStatus.GATEWAY_TIMEOUT, "항공사 시스템의 응답이 늦습니다. 잠시 후 다시 시도하거나 카운터로 문의해 주세요."),

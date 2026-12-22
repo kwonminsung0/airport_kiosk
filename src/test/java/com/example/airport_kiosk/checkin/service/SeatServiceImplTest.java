@@ -29,7 +29,7 @@ class SeatServiceImplTest {
     @DisplayName("항공편의 행·열 수와 좌석별 상태를 돌려준다")
     void returnsSeatMap() {
         when(seatMapper.findFlightById(1L)).thenReturn(
-                new FlightVO(1L, "ZZ101", "ICN", "NRT", LocalDateTime.of(2026, 11, 27, 17, 0), "12", 10, 6));
+                new FlightVO(1L, "ZZ101", "KE1013", "ICN", "NRT", LocalDateTime.of(2026, 11, 27, 17, 0), "12", 10, 6));
         when(seatMapper.findByFlightId(1L)).thenReturn(List.of(
                 new SeatVO(11L, 1L, "1A", "AVAILABLE", null),
                 new SeatVO(12L, 1L, "1B", "ASSIGNED", "STU111")));

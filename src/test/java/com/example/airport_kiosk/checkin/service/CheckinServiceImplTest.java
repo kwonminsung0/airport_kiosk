@@ -5,24 +5,33 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.example.airport_kiosk.airline.client.AirlineClient;
 import com.example.airport_kiosk.airline.client.AirlineReservation;
+import com.example.airport_kiosk.airportinfo.client.KacFlightClient;
+import com.example.airport_kiosk.airportinfo.dto.FlightStatus;
+import com.example.airport_kiosk.airportinfo.dto.FlightStatusResponse;
 import com.example.airport_kiosk.checkin.dto.BoardingPassResponse;
 import com.example.airport_kiosk.checkin.dto.ReservationLookupResponse;
 import com.example.airport_kiosk.checkin.mapper.BoardingPassMapper;
 import com.example.airport_kiosk.checkin.mapper.CheckinMapper;
+import com.example.airport_kiosk.checkin.mapper.SeatMapper;
 import com.example.airport_kiosk.checkin.service.impl.CheckinServiceImpl;
+import com.example.airport_kiosk.checkin.vo.FlightVO;
 import com.example.airport_kiosk.common.exception.BusinessException;
 import com.example.airport_kiosk.common.exception.ErrorCode;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.ZoneId;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -40,7 +49,17 @@ class CheckinServiceImplTest {
     private final CheckinMapper checkinMapper = mock(CheckinMapper.class);
     private final CheckinCompletionService checkinCompletionService = mock(CheckinCompletionService.class);
     private final BoardingPassMapper boardingPassMapper = mock(BoardingPassMapper.class);
+    private final KacFlightClient kacFlightClient = mock(KacFlightClient.class);
+    private final SeatMapper seatMapper = mock(SeatMapper.class);
     private final CheckinService checkinService = createService(Duration.ofHours(24), Duration.ofHours(1));
+
+    // 기본값: 항공편 1의 운항 편명은 KE1013, 운항 상태는 정상. 운항 상태를 다루는 테스트만 바꾼다
+    @BeforeEach
+    void setUp() {
+        when(seatMapper.findFlightById(1L)).thenReturn(flight("KE1013"));
+        when(kacFlightClient.findFlightStatus(anyString()))
+                .thenReturn(new FlightStatusResponse(FlightStatus.NORMAL, null));
+    }
 
     @Test
     @DisplayName("체크인할 수 있는 예약이면 예약과 항공편 정보를 돌려준다")
@@ -65,13 +84,13 @@ class CheckinServiceImplTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @DisplayName("항공사 조회가 실패하면 그 오류를 전달하고 체크인 여부는 조회하지 않는다")
+    @DisplayName("[검사 순서] 항공사 확인이 맨 앞이다: 항공사 조회가 실패하면 그 오류를 전달하고 체크인 여부·운항 상태는 조회하지 않는다")
     @EnumSource(value = ErrorCode.class, names = {"RESERVATION_NOT_FOUND", "AIRLINE_ERROR", "AIRLINE_TIMEOUT"})
     void propagatesAirlineError(ErrorCode errorCode) {
         when(airlineClient.findReservation("ABC123", "KIM")).thenThrow(new BusinessException(errorCode));
 
         assertErrorCode(errorCode);
-        verifyNoInteractions(checkinMapper, boardingPassMapper);
+        verifyNoInteractions(checkinMapper, boardingPassMapper, seatMapper, kacFlightClient);
     }
 
     @Test
@@ -174,6 +193,125 @@ class CheckinServiceImplTest {
                 "아직 체크인 시작 전입니다. " + expectedTime + "부터(출발 24시간 전) 체크인할 수 있습니다.");
     }
 
+    // ---- 예약 조회의 운항 상태 (검사 순서: ① 항공사 → ② 이미 체크인 → ③ 체크인 가능 시간 → ④ 운항 상태) ----
+
+    @Test
+    @DisplayName("운항 상태는 FLIGHT의 운항 편명으로 조회해 응답에 담는다")
+    void looksUpFlightStatusByOpsFlightNo() {
+        givenDepartureAt(NOW.plusHours(5));
+
+        ReservationLookupResponse response = checkinService.lookupReservation("ABC123", "KIM");
+
+        verify(kacFlightClient).findFlightStatus("KE1013");
+        assertThat(response.getFlightStatus().getStatus()).isEqualTo(FlightStatus.NORMAL);
+        assertThat(response.getFlightStatus().getChangedTime()).isNull();
+    }
+
+    @Test
+    @DisplayName("지연이면 체크인할 수 있게 응답하고 변경 시각을 담는다")
+    void returnsChangedTimeWhenDelayed() {
+        givenDepartureAt(NOW.plusHours(5));
+        givenFlightStatus(FlightStatus.DELAYED, LocalTime.of(17, 30));
+
+        ReservationLookupResponse response = checkinService.lookupReservation("ABC123", "KIM");
+
+        assertThat(response.isCheckedIn()).isFalse();
+        assertThat(response.getFlightStatus().getStatus()).isEqualTo(FlightStatus.DELAYED);
+        assertThat(response.getFlightStatus().getChangedTime()).isEqualTo(LocalTime.of(17, 30));
+    }
+
+    @Test
+    @DisplayName("지연인데 변경 시각이 아직 없으면 변경 시각 없이(null) 체크인할 수 있게 응답한다")
+    void allowsDelayedWithoutChangedTime() {
+        givenDepartureAt(NOW.plusHours(5));
+        givenFlightStatus(FlightStatus.DELAYED, null);
+
+        ReservationLookupResponse response = checkinService.lookupReservation("ABC123", "KIM");
+
+        assertThat(response.getFlightStatus().getStatus()).isEqualTo(FlightStatus.DELAYED);
+        assertThat(response.getFlightStatus().getChangedTime()).isNull();
+    }
+
+    @Test
+    @DisplayName("운항 상태를 확인할 수 없으면(UNKNOWN) 오류 없이 체크인할 수 있게 응답한다")
+    void allowsUnknownFlightStatus() {
+        givenDepartureAt(NOW.plusHours(5));
+        givenFlightStatus(FlightStatus.UNKNOWN, null);
+
+        ReservationLookupResponse response = checkinService.lookupReservation("ABC123", "KIM");
+
+        assertThat(response.getFlightStatus().getStatus()).isEqualTo(FlightStatus.UNKNOWN);
+    }
+
+    @Test
+    @DisplayName("[검사 순서] ④ 체크인 가능 시간 안에서 결항이면 FLIGHT_CANCELLED와 카운터 문의 안내가 발생한다")
+    void rejectsCancelledFlight() {
+        givenDepartureAt(NOW.plusHours(5));
+        givenFlightStatus(FlightStatus.CANCELLED, null);
+
+        assertThatThrownBy(() -> checkinService.lookupReservation("ABC123", "KIM"))
+                .isInstanceOfSatisfying(BusinessException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo(ErrorCode.FLIGHT_CANCELLED);
+                    assertThat(e.getMessage()).isEqualTo("결항된 항공편입니다. 항공사 카운터로 문의해 주세요.");
+                });
+    }
+
+    // 탑승권을 이미 받은 승객에게도 결항을 알리되, 이미 체크인은 오류가 아니라 상태이므로 결항도 상태로 담는다
+    @ParameterizedTest(name = "출발 {0}초 전")
+    @DisplayName("[검사 순서] ② 이미 체크인이 ④ 운항 상태보다 먼저다: 결항이어도(시간 밖이어도) 200과 탑승권 번호, CANCELLED 상태를 돌려준다")
+    @ValueSource(longs = {5 * 3600, 24 * 3600 + 1, 1800})
+    void returnsCancelledStatusWhenAlreadyCheckedIn(long secondsBeforeDeparture) {
+        givenDepartureAt(NOW.plusSeconds(secondsBeforeDeparture));
+        when(boardingPassMapper.findBoardingPassNoByPnr("ABC123")).thenReturn("H7KQ3XW2PA");
+        givenFlightStatus(FlightStatus.CANCELLED, null);
+
+        ReservationLookupResponse response = checkinService.lookupReservation("ABC123", "KIM");
+
+        assertThat(response.isCheckedIn()).isTrue();
+        assertThat(response.getBoardingPassNo()).isEqualTo("H7KQ3XW2PA");
+        assertThat(response.getFlightStatus().getStatus()).isEqualTo(FlightStatus.CANCELLED);
+    }
+
+    // 공항공사 API는 오늘 같은 편명의 상태만 준다. 시간 밖 예약에서 먼저 보면 다른 날 승객을 결항으로 막을 수 있다
+    @ParameterizedTest(name = "출발 {0}초 전")
+    @DisplayName("[검사 순서] ③ 체크인 가능 시간이 ④ 운항 상태보다 먼저다: 시간 밖이면 공항공사를 부르지 않고 CHECKIN_NOT_AVAILABLE")
+    @ValueSource(longs = {24 * 3600 + 1, 3600 - 1})
+    void checksCheckinTimeBeforeFlightStatus(long secondsBeforeDeparture) {
+        givenDepartureAt(NOW.plusSeconds(secondsBeforeDeparture));
+        givenFlightStatus(FlightStatus.CANCELLED, null);
+
+        assertErrorCode(ErrorCode.CHECKIN_NOT_AVAILABLE);
+        verifyNoInteractions(kacFlightClient);
+    }
+
+    // 운항 편명이 없을 때 호출하지 않고 UNKNOWN을 돌려주는 것은 KacFlightClient의 일이다 (KacFlightClientTest)
+    @Test
+    @DisplayName("항공편에 운항 편명이 없으면 운항 편명 없이(null) 운항 상태를 조회한다")
+    void passesNullWhenOpsFlightNoMissing() {
+        givenDepartureAt(NOW.plusHours(5));
+        when(seatMapper.findFlightById(1L)).thenReturn(flight(null));
+        when(kacFlightClient.findFlightStatus(null)).thenReturn(FlightStatusResponse.unknown());
+
+        ReservationLookupResponse response = checkinService.lookupReservation("ABC123", "KIM");
+
+        verify(kacFlightClient).findFlightStatus(null);
+        assertThat(response.getFlightStatus().getStatus()).isEqualTo(FlightStatus.UNKNOWN);
+    }
+
+    @Test
+    @DisplayName("항공사가 준 항공편이 FLIGHT에 없으면 운항 편명 없이(null) 운항 상태를 조회하고 조회는 성공한다")
+    void passesNullWhenFlightMissing() {
+        givenDepartureAt(NOW.plusHours(5));
+        when(seatMapper.findFlightById(1L)).thenReturn(null);
+        when(kacFlightClient.findFlightStatus(null)).thenReturn(FlightStatusResponse.unknown());
+
+        ReservationLookupResponse response = checkinService.lookupReservation("ABC123", "KIM");
+
+        verify(kacFlightClient).findFlightStatus(null);
+        verify(kacFlightClient, never()).findFlightStatus(anyString());
+        assertThat(response.getFlightStatus().getStatus()).isEqualTo(FlightStatus.UNKNOWN);
+    }
+
     // ---- 체크인 확정 (POST /api/checkin) ----
 
     @Test
@@ -272,13 +410,21 @@ class CheckinServiceImplTest {
     }
 
     private CheckinService createService(Duration openBefore, Duration closeBefore) {
-        return new CheckinServiceImpl(airlineClient, checkinMapper, checkinCompletionService, boardingPassMapper,
-                Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL), openBefore, closeBefore);
+        return new CheckinServiceImpl(airlineClient, kacFlightClient, checkinMapper, checkinCompletionService,
+                boardingPassMapper, seatMapper, Clock.fixed(NOW.atZone(SEOUL).toInstant(), SEOUL), openBefore, closeBefore);
     }
 
     private void givenDepartureAt(LocalDateTime depTime) {
         when(airlineClient.findReservation("ABC123", "KIM")).thenReturn(new AirlineReservation(
                 "ABC123", "KIM", "MINSU", 23, 1L, "ZZ101", "ICN", "NRT", depTime, "12"));
+    }
+
+    private FlightVO flight(String opsFlightNo) {
+        return new FlightVO(1L, "ZZ101", opsFlightNo, "GMP", "CJU", NOW.plusHours(5), "12", 10, 6);
+    }
+
+    private void givenFlightStatus(FlightStatus status, LocalTime changedTime) {
+        when(kacFlightClient.findFlightStatus(anyString())).thenReturn(new FlightStatusResponse(status, changedTime));
     }
 
     private void assertMessage(CheckinService service, String expected) {
