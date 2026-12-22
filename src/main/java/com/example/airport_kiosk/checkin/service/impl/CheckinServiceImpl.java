@@ -83,13 +83,17 @@ public class CheckinServiceImpl implements CheckinService {
         return ReservationLookupResponse.from(reservation, null, flightStatus);
     }
 
-    // 조회 화면을 지난 뒤 시간이 흘렀거나 다른 곳에서 체크인했을 수 있어, 조회와 같은 확인을 다시 한다
-    // 항공사 호출을 트랜잭션 밖에서 끝낸 뒤 트랜잭션(다른 빈)을 부른다. 같은 클래스의 메서드면 트랜잭션이 걸리지 않는다
+    // 조회 화면을 지난 뒤 시간이 흘렀거나, 다른 곳에서 체크인했거나, 결항됐을 수 있어 조회와 같은 확인을 다시 한다
+    // (화면만 막고 서버가 막지 않으면 확정 요청을 직접 보내 우회할 수 있다)
+    // 확인 순서: ① 항공사 → ② 이미 체크인(409, 공항공사는 부르지 않음) → ③ 체크인 가능 시간 → ④ 운항 상태(결항 422)
+    // 항공사·공항공사 호출을 트랜잭션 밖에서 모두 끝낸 뒤 트랜잭션(다른 빈)을 부른다. 같은 클래스의 메서드면 트랜잭션이 걸리지 않는다
     @Override
     public BoardingPassResponse checkin(String pnr, String lastName, Long seatId) {
         AirlineReservation reservation = findCheckinableReservation(pnr, lastName);
+        FlightStatusResponse flightStatus = findFlightStatus(reservation.getFlightId());
+        rejectIfCancelled(flightStatus);
         String boardingPassNo = checkinCompletionService.complete(reservation, seatId);
-        return getBoardingPass(boardingPassNo);
+        return getBoardingPass(boardingPassNo).withFlightStatus(flightStatus);
     }
 
     @Override

@@ -313,19 +313,21 @@ class CheckinServiceImplTest {
     }
 
     // ---- 체크인 확정 (POST /api/checkin) ----
+    // 검사 순서: ① 항공사 → ② 이미 체크인(409, 공항공사 호출 안 함) → ③ 체크인 가능 시간 → ④ 운항 상태(결항 422) → 트랜잭션
 
     @Test
-    @DisplayName("체크인하면 항공사에서 다시 확인한 예약으로 트랜잭션을 실행하고 발급한 탑승권을 돌려준다")
+    @DisplayName("체크인하면 항공사에서 다시 확인한 예약으로 트랜잭션을 실행하고 발급한 탑승권에 운항 상태를 담아 돌려준다")
     void checksInWithReservationFromAirline() {
         givenDepartureAt(NOW.plusHours(5));
-        BoardingPassResponse pass = new BoardingPassResponse("K7QX2M9RTA", "KIM", "MINSU", "ZZ101", "ICN", "NRT",
-                NOW.plusHours(5), "7A", "12", NOW.plusHours(5).minusMinutes(30));
-        when(checkinCompletionService.complete(any(), anyLong())).thenReturn("K7QX2M9RTA");
-        when(boardingPassMapper.findByBoardingPassNo("K7QX2M9RTA")).thenReturn(pass);
+        givenIssuedBoardingPass();
 
         BoardingPassResponse response = checkinService.checkin("ABC123", "KIM", 37L);
 
-        assertThat(response).isSameAs(pass);
+        assertThat(response.getBoardingPassNo()).isEqualTo("K7QX2M9RTA");
+        assertThat(response.getSeatNo()).isEqualTo("7A");
+        assertThat(response.getBoardingTime()).isEqualTo(NOW.plusHours(5).minusMinutes(30));
+        assertThat(response.getFlightStatus().getStatus()).isEqualTo(FlightStatus.NORMAL);
+        verify(kacFlightClient).findFlightStatus("KE1013");
         // 화면이 보낸 값이 아니라 항공사가 돌려준 예약(항공편 ID 포함)으로 배정한다
         ArgumentCaptor<AirlineReservation> captor = ArgumentCaptor.forClass(AirlineReservation.class);
         verify(checkinCompletionService).complete(captor.capture(), eq(37L));
@@ -333,28 +335,56 @@ class CheckinServiceImplTest {
         assertThat(captor.getValue().getFirstName()).isEqualTo("MINSU");
     }
 
+    @Test
+    @DisplayName("체크인할 때 지연이면 체크인하고 응답에 변경 시각을 담는다")
+    void checkinReturnsChangedTimeWhenDelayed() {
+        givenDepartureAt(NOW.plusHours(5));
+        givenIssuedBoardingPass();
+        givenFlightStatus(FlightStatus.DELAYED, LocalTime.of(17, 30));
+
+        BoardingPassResponse response = checkinService.checkin("ABC123", "KIM", 37L);
+
+        assertThat(response.getBoardingPassNo()).isEqualTo("K7QX2M9RTA");
+        assertThat(response.getFlightStatus().getStatus()).isEqualTo(FlightStatus.DELAYED);
+        assertThat(response.getFlightStatus().getChangedTime()).isEqualTo(LocalTime.of(17, 30));
+    }
+
+    @Test
+    @DisplayName("체크인할 때 운항 상태를 확인할 수 없어도(UNKNOWN) 체크인한다")
+    void checkinContinuesWhenFlightStatusUnknown() {
+        givenDepartureAt(NOW.plusHours(5));
+        givenIssuedBoardingPass();
+        givenFlightStatus(FlightStatus.UNKNOWN, null);
+
+        BoardingPassResponse response = checkinService.checkin("ABC123", "KIM", 37L);
+
+        assertThat(response.getBoardingPassNo()).isEqualTo("K7QX2M9RTA");
+        assertThat(response.getFlightStatus().getStatus()).isEqualTo(FlightStatus.UNKNOWN);
+    }
+
     @ParameterizedTest(name = "{0}")
-    @DisplayName("체크인할 때 항공사 재확인이 실패하면 그 오류를 전달하고 트랜잭션을 시작하지 않는다")
+    @DisplayName("[검사 순서] 확정 ① 항공사 확인이 맨 앞이다: 항공사 재확인이 실패하면 그 오류를 전달하고 공항공사·트랜잭션은 부르지 않는다")
     @EnumSource(value = ErrorCode.class, names = {"RESERVATION_NOT_FOUND", "AIRLINE_ERROR", "AIRLINE_TIMEOUT"})
     void checkinPropagatesAirlineError(ErrorCode errorCode) {
         when(airlineClient.findReservation("ABC123", "KIM")).thenThrow(new BusinessException(errorCode));
 
         assertCheckinErrorCode(errorCode);
-        verifyNoInteractions(checkinMapper, checkinCompletionService);
+        verifyNoInteractions(checkinMapper, kacFlightClient, checkinCompletionService);
     }
 
     @Test
-    @DisplayName("체크인할 때 이미 체크인한 예약이면 ALREADY_CHECKED_IN이고 트랜잭션을 시작하지 않는다")
+    @DisplayName("[검사 순서] 확정 ② 이미 체크인이 ④ 운항 상태보다 먼저다: 결항이어도 409 ALREADY_CHECKED_IN이고 공항공사·트랜잭션은 부르지 않는다")
     void checkinRejectsAlreadyCheckedIn() {
         givenDepartureAt(NOW.plusHours(5));
         when(checkinMapper.countByPnr("ABC123")).thenReturn(1);
+        givenFlightStatus(FlightStatus.CANCELLED, null);
 
         assertCheckinErrorCode(ErrorCode.ALREADY_CHECKED_IN);
-        verifyNoInteractions(checkinCompletionService);
+        verifyNoInteractions(kacFlightClient, checkinCompletionService);
     }
 
     @Test
-    @DisplayName("체크인할 때 마감 뒤라도 이미 체크인한 예약이면 시간보다 체크인 여부를 먼저 알린다")
+    @DisplayName("[검사 순서] 확정 ② 이미 체크인이 ③ 체크인 가능 시간보다 먼저다: 마감 뒤라도 체크인 여부를 먼저 알린다")
     void checkinChecksAlreadyCheckedInBeforeTime() {
         givenDepartureAt(NOW.plusMinutes(30));
         when(checkinMapper.countByPnr("ABC123")).thenReturn(1);
@@ -364,12 +394,24 @@ class CheckinServiceImplTest {
 
     // 조회 화면을 지난 뒤 오래 머물면 그 사이 마감될 수 있어, 체크인할 때 같은 Clock으로 다시 확인한다
     @ParameterizedTest(name = "출발 {0}초 전")
-    @DisplayName("체크인할 때 체크인 시간 밖이면 CHECKIN_NOT_AVAILABLE이고 트랜잭션을 시작하지 않는다")
+    @DisplayName("[검사 순서] 확정 ③ 체크인 가능 시간이 ④ 운항 상태보다 먼저다: 시간 밖이면 결항이어도 CHECKIN_NOT_AVAILABLE이고 공항공사·트랜잭션은 부르지 않는다")
     @ValueSource(longs = {24 * 3600 + 1, 3600 - 1})
     void checkinRejectsOutsideCheckinTime(long secondsBeforeDeparture) {
         givenDepartureAt(NOW.plusSeconds(secondsBeforeDeparture));
+        givenFlightStatus(FlightStatus.CANCELLED, null);
 
         assertCheckinErrorCode(ErrorCode.CHECKIN_NOT_AVAILABLE);
+        verifyNoInteractions(kacFlightClient, checkinCompletionService);
+    }
+
+    // 화면에서 막아도 확정 요청을 직접 보내면 우회할 수 있어 서버가 한 번 더 막는다 (F-2)
+    @Test
+    @DisplayName("[검사 순서] 확정 ④ 체크인 가능 시간 안에서 결항이면 FLIGHT_CANCELLED이고 트랜잭션을 시작하지 않는다")
+    void checkinRejectsCancelledFlight() {
+        givenDepartureAt(NOW.plusHours(5));
+        givenFlightStatus(FlightStatus.CANCELLED, null);
+
+        assertCheckinErrorCode(ErrorCode.FLIGHT_CANCELLED);
         verifyNoInteractions(checkinCompletionService);
     }
 
@@ -386,13 +428,16 @@ class CheckinServiceImplTest {
     // ---- 탑승권 조회 (GET /api/checkin/boarding-passes/{boardingPassNo}) ----
 
     @Test
-    @DisplayName("탑승권 번호로 탑승권을 조회한다")
+    @DisplayName("탑승권 번호로 탑승권을 조회하고, 공항공사는 부르지 않는다 (운항 상태는 null)")
     void returnsBoardingPass() {
-        BoardingPassResponse pass = new BoardingPassResponse("K7QX2M9RTA", "KIM", "MINSU", "ZZ101", "ICN", "NRT",
-                NOW.plusHours(5), "7A", "12", NOW.plusHours(5).minusMinutes(30));
+        BoardingPassResponse pass = boardingPass();
         when(boardingPassMapper.findByBoardingPassNo("K7QX2M9RTA")).thenReturn(pass);
 
-        assertThat(checkinService.getBoardingPass("K7QX2M9RTA")).isSameAs(pass);
+        BoardingPassResponse response = checkinService.getBoardingPass("K7QX2M9RTA");
+
+        assertThat(response).isSameAs(pass);
+        assertThat(response.getFlightStatus()).isNull();
+        verifyNoInteractions(kacFlightClient);
     }
 
     @Test
@@ -417,6 +462,17 @@ class CheckinServiceImplTest {
     private void givenDepartureAt(LocalDateTime depTime) {
         when(airlineClient.findReservation("ABC123", "KIM")).thenReturn(new AirlineReservation(
                 "ABC123", "KIM", "MINSU", 23, 1L, "ZZ101", "ICN", "NRT", depTime, "12"));
+    }
+
+    // 매퍼가 채운 탑승권 (운항 상태 없음)
+    private BoardingPassResponse boardingPass() {
+        return new BoardingPassResponse("K7QX2M9RTA", "KIM", "MINSU", "ZZ101", "GMP", "CJU",
+                NOW.plusHours(5), "7A", "12", NOW.plusHours(5).minusMinutes(30), null);
+    }
+
+    private void givenIssuedBoardingPass() {
+        when(checkinCompletionService.complete(any(), anyLong())).thenReturn("K7QX2M9RTA");
+        when(boardingPassMapper.findByBoardingPassNo("K7QX2M9RTA")).thenReturn(boardingPass());
     }
 
     private FlightVO flight(String opsFlightNo) {

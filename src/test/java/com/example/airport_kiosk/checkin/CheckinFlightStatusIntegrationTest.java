@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 import com.example.airport_kiosk.airline.client.AirlineClient;
 import com.example.airport_kiosk.airline.client.AirlineReservation;
 import com.example.airport_kiosk.airportinfo.dto.FlightStatus;
+import com.example.airport_kiosk.checkin.dto.BoardingPassResponse;
 import com.example.airport_kiosk.checkin.dto.ReservationLookupResponse;
 import com.example.airport_kiosk.checkin.service.CheckinService;
 import java.time.LocalDateTime;
@@ -22,7 +23,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
- * 실제 KacFlightClient와 FLIGHT 테이블로 예약 조회를 실행한다 (항공사만 가짜).
+ * 실제 KacFlightClient와 FLIGHT 테이블로 예약 조회·체크인 확정을 실행한다 (항공사만 가짜).
  * 테스트 설정의 공항공사 주소(localhost:1)는 연결이 바로 거부되므로, 연계 실패 상황이 된다
  */
 @SpringBootTest
@@ -51,9 +52,13 @@ class CheckinFlightStatusIntegrationTest {
         jdbcTemplate.update("DELETE FROM INTERFACE_LOG");
     }
 
-    // 다른 테스트가 시연 데이터의 운항 편명을 그대로 쓰도록 되돌린다
+    // 다른 테스트가 시연 데이터를 그대로 쓰도록 운항 편명과 체크인 결과를 되돌린다
     @AfterEach
-    void restoreOpsFlightNo() {
+    void restore() {
+        jdbcTemplate.update(
+                "DELETE FROM BOARDING_PASS WHERE checkin_id IN (SELECT checkin_id FROM CHECKIN WHERE pnr = ?)", PNR);
+        jdbcTemplate.update("DELETE FROM CHECKIN WHERE pnr = ?", PNR);
+        jdbcTemplate.update("UPDATE SEAT SET status = 'AVAILABLE', pnr = NULL WHERE pnr = ?", PNR);
         jdbcTemplate.update("UPDATE FLIGHT SET ops_flight_no = 'KE1013' WHERE flight_id = ?", flightId);
     }
 
@@ -69,6 +74,23 @@ class CheckinFlightStatusIntegrationTest {
                 "SELECT * FROM INTERFACE_LOG WHERE interface_name = 'KAC_FLIGHT_STATUS'");
         assertThat(log.get("REQUEST_SUMMARY")).isEqualTo("opsFlightNo=KE1013");
         assertThat(log.get("SUCCESS_YN")).isEqualTo("N");
+    }
+
+    @Test
+    @DisplayName("공항공사 연결에 실패해도 체크인 확정은 성공하고 탑승권 응답의 운항 상태는 UNKNOWN이다")
+    void checksInWhenKacFails() {
+        Long seatId = jdbcTemplate.queryForObject(
+                "SELECT seat_id FROM SEAT WHERE flight_id = ? AND seat_no = '9F'", Long.class, flightId);
+
+        BoardingPassResponse response = checkinService.checkin(PNR, "KIM", seatId);
+
+        assertThat(response.getSeatNo()).isEqualTo("9F");
+        assertThat(response.getFlightStatus().getStatus()).isEqualTo(FlightStatus.UNKNOWN);
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM CHECKIN WHERE pnr = ?", Integer.class, PNR))
+                .isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT success_yn FROM INTERFACE_LOG WHERE interface_name = 'KAC_FLIGHT_STATUS'", String.class))
+                .isEqualTo("N");
     }
 
     @Test

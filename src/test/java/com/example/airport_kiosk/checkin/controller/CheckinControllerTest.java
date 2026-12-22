@@ -166,7 +166,7 @@ class CheckinControllerTest {
     // ---- 체크인 확정 (POST /api/checkin) ----
 
     @Test
-    @DisplayName("체크인에 성공하면 201과 탑승권을 응답하고 예약번호는 담지 않는다")
+    @DisplayName("체크인에 성공하면 201과 탑승권, 운항 상태(지연·변경 시각)를 응답하고 예약번호는 담지 않는다")
     void checksIn() throws Exception {
         givenBoardingPass();
 
@@ -180,6 +180,8 @@ class CheckinControllerTest {
                 .andExpect(jsonPath("$.seatNo").value("7A"))
                 .andExpect(jsonPath("$.gate").value("12"))
                 .andExpect(jsonPath("$.boardingTime").value("2026-11-26T16:30:00"))
+                .andExpect(jsonPath("$.flightStatus.status").value("DELAYED"))
+                .andExpect(jsonPath("$.flightStatus.changedTime").value("17:30:00"))
                 .andExpect(jsonPath("$.pnr").doesNotExist());
     }
 
@@ -230,6 +232,7 @@ class CheckinControllerTest {
             "ALREADY_CHECKED_IN, 409",
             "SEAT_ALREADY_TAKEN, 409",
             "CHECKIN_NOT_AVAILABLE, 422",
+            "FLIGHT_CANCELLED, 422",
             "AIRLINE_ERROR, 502",
             "AIRLINE_TIMEOUT, 504"
     })
@@ -245,7 +248,7 @@ class CheckinControllerTest {
     // ---- 탑승권 조회 (GET /api/checkin/boarding-passes/{boardingPassNo}) ----
 
     @Test
-    @DisplayName("탑승권 조회에 성공하면 200과 탑승권을 응답하고 예약번호는 담지 않는다")
+    @DisplayName("탑승권 조회에 성공하면 200과 탑승권을 응답하고 예약번호는 담지 않는다 (운항 상태는 null)")
     void returnsBoardingPass() throws Exception {
         when(checkinService.getBoardingPass("K7QX2M9RTA")).thenReturn(boardingPass());
 
@@ -255,6 +258,7 @@ class CheckinControllerTest {
                 .andExpect(jsonPath("$.firstName").value("MINSU"))
                 .andExpect(jsonPath("$.seatNo").value("7A"))
                 .andExpect(jsonPath("$.boardingTime").value("2026-11-26T16:30:00"))
+                .andExpect(jsonPath("$.flightStatus").value(nullValue()))
                 .andExpect(jsonPath("$.pnr").doesNotExist());
     }
 
@@ -272,11 +276,12 @@ class CheckinControllerTest {
 
     private BoardingPassResponse boardingPass() {
         return new BoardingPassResponse("K7QX2M9RTA", "KIM", "MINSU", "ZZ101", "ICN", "NRT",
-                LocalDateTime.of(2026, 11, 26, 17, 0), "7A", "12", LocalDateTime.of(2026, 11, 26, 16, 30));
+                LocalDateTime.of(2026, 11, 26, 17, 0), "7A", "12", LocalDateTime.of(2026, 11, 26, 16, 30), null);
     }
 
     private void givenBoardingPass() {
-        when(checkinService.checkin(anyString(), anyString(), anyLong())).thenReturn(boardingPass());
+        when(checkinService.checkin(anyString(), anyString(), anyLong())).thenReturn(
+                boardingPass().withFlightStatus(new FlightStatusResponse(FlightStatus.DELAYED, LocalTime.of(17, 30))));
     }
 
     private ResultActions checkin(String body) throws Exception {
