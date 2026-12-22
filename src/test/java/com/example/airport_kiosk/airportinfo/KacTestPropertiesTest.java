@@ -10,7 +10,8 @@ import org.springframework.test.context.ActiveProfiles;
 
 /**
  * application.yml은 .env를 읽으므로, 개발자 PC에 실제 인증키가 있으면 테스트도 실제 API를 부를 수 있다.
- * 테스트 프로필(application-test.yml)의 주소와 가짜 키가 .env보다 우선하는지 확인한다
+ * 테스트용 주소와 가짜 키가 .env 파일과 환경 변수(셸에서 .env를 내보낸 경우)보다 우선하는지 확인한다.
+ * 환경 변수는 application-test.yml보다 우선하므로, build.gradle의 test 작업이 같은 값을 Java 시스템 속성으로도 준다
  */
 @SpringBootTest
 @ActiveProfiles("test")

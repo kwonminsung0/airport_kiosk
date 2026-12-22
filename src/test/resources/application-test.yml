@@ -5,6 +5,7 @@ spring:
     password: ""
 
 # 테스트는 .env의 실제 공항공사 주소·인증키를 쓰지 않는다 (application.yml이 .env를 읽기 때문에 여기서 덮어쓴다)
+# 셸에서 .env를 환경 변수로 내보내면 환경 변수가 이 파일보다 우선하므로, build.gradle의 test 작업이 같은 값을 시스템 속성으로도 준다
 # 포트 1은 아무도 듣지 않아 연결이 바로 거부되고, 운항 상태는 UNKNOWN이 된다.
 # 가상 공항공사 응답이 필요한 테스트는 실행한 서버 주소로 클라이언트를 직접 만든다 (KacFlightClientIntegrationTest)
 kac:
