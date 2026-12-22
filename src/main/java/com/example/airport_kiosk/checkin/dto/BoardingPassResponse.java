@@ -1,5 +1,6 @@
 package com.example.airport_kiosk.checkin.dto;
 
+import com.example.airport_kiosk.airportinfo.dto.FlightStatusResponse;
 import java.time.LocalDateTime;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -24,4 +25,12 @@ public class BoardingPassResponse {
     private String seatNo;
     private String gate;
     private LocalDateTime boardingTime;
+    // 체크인 확정 응답에만 담는다. 탑승권 조회(GET)는 공항공사를 부르지 않아 null이다
+    private FlightStatusResponse flightStatus;
+
+    /** 조회한 탑승권에 운항 상태를 붙인 새 객체를 돌려준다 (체크인 확정 응답용. 값을 바꾸는 setter를 두지 않는다) */
+    public BoardingPassResponse withFlightStatus(FlightStatusResponse flightStatus) {
+        return new BoardingPassResponse(boardingPassNo, lastName, firstName, flightNo, depAirport, arrAirport,
+                depTime, seatNo, gate, boardingTime, flightStatus);
+    }
 }

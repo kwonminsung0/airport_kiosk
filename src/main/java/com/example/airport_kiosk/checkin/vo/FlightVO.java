@@ -13,6 +13,7 @@ public class FlightVO {
 
     private Long flightId;
     private String flightNo;
+    private String opsFlightNo; // 운항 편명 (공항공사 운항정보 조회용). 없으면 null
     private String depAirport;
     private String arrAirport;
     private LocalDateTime depTime;

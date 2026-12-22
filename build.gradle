@@ -36,4 +36,8 @@ dependencies {
 
 tasks.named('test') {
     useJUnitPlatform()
+    // 테스트는 실제 공항공사 API를 부르지 않는다. 셸에서 .env를 환경 변수로 내보내도(KAC_BASE_URL 등) 덮어쓰이지 않게
+    // 환경 변수보다 우선하는 Java 시스템 속성으로 고정한다 (application-test.yml과 같은 값)
+    systemProperty 'kac.base-url', 'http://localhost:1/mock-kac'
+    systemProperty 'kac.service-key', 'TestKey%2Babc%3D%3D'
 }

@@ -3,7 +3,7 @@
 <mapper namespace="com.example.airport_kiosk.checkin.mapper.SeatMapper">
 
     <select id="findFlightById" resultType="com.example.airport_kiosk.checkin.vo.FlightVO">
-        SELECT flight_id, flight_no, dep_airport, arr_airport, dep_time, gate, seat_rows, seat_cols
+        SELECT flight_id, flight_no, ops_flight_no, dep_airport, arr_airport, dep_time, gate, seat_rows, seat_cols
         FROM FLIGHT
         WHERE flight_id = #{flightId}
     </select>
