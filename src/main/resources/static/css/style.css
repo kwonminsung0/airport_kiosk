@@ -373,7 +373,11 @@ input:focus {
     padding-bottom: var(--space-3);
 }
 
-/* 운항 상태 글자. 정상·지연은 본문 색 그대로 둔다. 상태는 글자로 구분하고 색은 보조로만 쓴다 */
+/* 운항 상태 글자. 정상·지연은 본문 색으로 둔다. 상태는 글자로 구분하고 색은 보조로만 쓴다 */
+.flight-status {
+    color: var(--color-text);
+}
+
 .flight-status[data-status="UNKNOWN"] {
     color: var(--color-muted);
 }
@@ -792,6 +796,11 @@ input:focus {
     font-size: var(--text-md);
     font-weight: 800;
     white-space: nowrap;
+}
+
+/* 지연·결항일 때 좌석·게이트 아래에 붙는 한 줄 안내 */
+.pass-notice {
+    margin: var(--space-4) 0 0;
 }
 
 .qr-panel {

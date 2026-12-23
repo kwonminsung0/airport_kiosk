@@ -16,7 +16,7 @@ if (lookupNotice !== null) {
 
 // 조회 화면에 들어오면 이전 승객의 저장값을 지운다 (common.js)
 clearCheckin();
-clearBoardingPassNo();
+clearIssuedPass();
 
 form.addEventListener('submit', async (event) => {
     event.preventDefault(); // 페이지가 새로고침되지 않게 한다
@@ -24,7 +24,7 @@ form.addEventListener('submit', async (event) => {
     result.hidden = true;
     // 다시 조회하면 이전 조회 결과를 지우고 '다음'과 '탑승권 보기'를 숨긴다. 조회에 실패하면 이 상태 그대로 남는다
     clearCheckin();
-    clearBoardingPassNo();
+    clearIssuedPass();
     nextLink.hidden = true;
     boardingPassLink.hidden = true;
     checkedInNotice.textContent = '';
@@ -64,9 +64,9 @@ function showReservation(reservation) {
     result.hidden = false;
 
     // 이미 체크인한 예약이면 좌석 선택으로 가지 않고 발급된 탑승권을 보여 준다.
-    // 탑승권 화면은 번호만 쓰므로 예약 저장값은 만들지 않는다
+    // 탑승권 화면은 번호와 운항 상태만 쓰므로 예약 저장값은 만들지 않는다
     if (reservation.checkedIn) {
-        saveBoardingPassNo(reservation.boardingPassNo);
+        saveIssuedPass(reservation.boardingPassNo, reservation.flightStatus);
         // 이미 체크인했으면 결항이어도 오류(422)가 아니라 상태로 온다. 다음에 할 일을 함께 안내한다
         checkedInNotice.textContent = flightStatusCode(reservation.flightStatus) === 'CANCELLED'
             ? '이미 체크인한 예약입니다. 항공사 카운터로 문의해 주세요.'

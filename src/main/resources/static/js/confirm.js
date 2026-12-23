@@ -43,9 +43,9 @@ checkinButton.addEventListener('click', async () => {
         });
         const body = await response.json();
         if (response.ok) {
-            // 체크인이 끝나면 예약 저장값은 지우고 탑승권 번호만 남긴다 (common.js)
+            // 체크인이 끝나면 예약 저장값은 지우고 탑승권 번호와 운항 상태만 남긴다 (common.js)
             clearCheckin();
-            saveBoardingPassNo(body.boardingPassNo);
+            saveIssuedPass(body.boardingPassNo, body.flightStatus);
             // replace: 이 화면을 방문 기록에서 빼서, 뒤로 가기로 돌아와 체크인하기를 다시 누를 수 없게 한다
             location.replace('/checkin/boarding-pass.html');
             return;
