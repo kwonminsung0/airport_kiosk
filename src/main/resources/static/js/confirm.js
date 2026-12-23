@@ -4,6 +4,7 @@ const message = document.getElementById('message');
 const checkinButton = document.getElementById('checkin-button');
 const repickLink = document.getElementById('repick-link');
 const homeLink = document.querySelector('[data-home]');
+const confirmGuide = document.getElementById('confirm-guide');
 
 // 조회·좌석 화면에서 저장한 값 (common.js)
 const checkin = loadCheckin();
@@ -26,6 +27,7 @@ function showConfirmation() {
     setText('confirm-flight-no', checkin.flightNo);
     setText('confirm-route', checkin.depAirport + ' → ' + checkin.arrAirport);
     setText('confirm-dep-time', formatDateTime(checkin.depTime)); // common.js
+    showFlightStatus('confirm-flight-status', checkin.flightStatus); // common.js
 }
 
 // 서버는 저장값을 믿지 않고 예약번호·성으로 항공사에 다시 확인한 뒤 체크인한다 (항공편은 항공사 응답의 값)
@@ -64,6 +66,18 @@ checkinButton.addEventListener('click', async () => {
         if (response.status === 409 && body.code === 'ALREADY_CHECKED_IN') {
             saveLookupNotice(body.message + ' 예약번호와 성을 다시 입력하면 탑승권을 볼 수 있습니다.');
             location.replace('/checkin/lookup.html');
+            return;
+        }
+        // 조회한 뒤 결항됐으면 다시 눌러도 같은 결과이므로 저장값을 지우고 '처음으로'만 남긴다
+        // 예약 정보의 운항 상태는 조회할 때의 값이라, 오류 문구와 어긋나지 않게 결항으로 바꾼다
+        if (response.status === 422 && body.code === 'FLIGHT_CANCELLED') {
+            clearCheckin();
+            showFlightStatus('confirm-flight-status', { status: 'CANCELLED', changedTime: null });
+            showMessage(body.message);
+            setWaiting(false);
+            checkinButton.hidden = true;
+            repickLink.hidden = true;
+            confirmGuide.hidden = true;
             return;
         }
         showMessage(body.message || DEFAULT_ERROR);

@@ -60,13 +60,17 @@ function showReservation(reservation) {
     setText('result-route', reservation.depAirport + ' → ' + reservation.arrAirport);
     setText('result-dep-time', formatDateTime(reservation.depTime)); // common.js
     setText('result-gate', reservation.gate);
+    showFlightStatus('result-flight-status', reservation.flightStatus); // common.js
     result.hidden = false;
 
     // 이미 체크인한 예약이면 좌석 선택으로 가지 않고 발급된 탑승권을 보여 준다.
     // 탑승권 화면은 번호만 쓰므로 예약 저장값은 만들지 않는다
     if (reservation.checkedIn) {
         saveBoardingPassNo(reservation.boardingPassNo);
-        checkedInNotice.textContent = '이미 체크인한 예약입니다';
+        // 이미 체크인했으면 결항이어도 오류(422)가 아니라 상태로 온다. 다음에 할 일을 함께 안내한다
+        checkedInNotice.textContent = flightStatusCode(reservation.flightStatus) === 'CANCELLED'
+            ? '이미 체크인한 예약입니다. 항공사 카운터로 문의해 주세요.'
+            : '이미 체크인한 예약입니다';
         boardingPassLink.hidden = false;
         return;
     }
@@ -80,7 +84,8 @@ function showReservation(reservation) {
         flightNo: reservation.flightNo,
         depAirport: reservation.depAirport,
         arrAirport: reservation.arrAirport,
-        depTime: reservation.depTime
+        depTime: reservation.depTime,
+        flightStatus: reservation.flightStatus
     });
     nextLink.hidden = false;
 }

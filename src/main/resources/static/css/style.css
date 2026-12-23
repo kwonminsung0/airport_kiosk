@@ -366,6 +366,22 @@ input:focus {
     font-weight: 800;
 }
 
+/* 예약 조회 화면은 운항 상태 줄이 더 있어 위아래 안쪽 여백을 줄인다.
+   그대로 두면 예약 정보 칸이 조회 버튼보다 25px 내려간다 (백드랍 화면의 .result는 그대로 둔다) */
+.result-compact {
+    padding-top: var(--space-3);
+    padding-bottom: var(--space-3);
+}
+
+/* 운항 상태 글자. 정상·지연은 본문 색 그대로 둔다. 상태는 글자로 구분하고 색은 보조로만 쓴다 */
+.flight-status[data-status="UNKNOWN"] {
+    color: var(--color-muted);
+}
+
+.flight-status[data-status="CANCELLED"] {
+    color: var(--color-error);
+}
+
 /* 입력칸과 버튼 사이의 짧은 안내 (백드랍 무게 화면).
    오른쪽 정보 칸이 아니라 왼쪽 입력 칸에 두어, 조회 화면처럼 오른쪽 칸 아래 끝이 [등록] 버튼 아래 끝과 맞게 한다 */
 .form-note {

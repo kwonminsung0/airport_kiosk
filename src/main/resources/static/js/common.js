@@ -10,6 +10,35 @@ function formatDateTime(isoText) {
     return Number(month) + '월 ' + Number(day) + '일 ' + time.slice(0, 5);
 }
 
+// 운항 상태 값. 운항 상태는 부가 정보라, 값이 없어도(null, 이전 형식의 저장값) 화면이 멈추지 않게 확인 불가로 본다
+function flightStatusCode(flightStatus) {
+    return flightStatus ? flightStatus.status : 'UNKNOWN';
+}
+
+// 서버가 보내는 운항 상태({ status, changedTime })를 승객에게 보여 줄 글자로 바꾼다.
+// 변경 시각("20:00:00")은 지연일 때만 있고, 지연이어도 아직 정해지지 않았으면 null이다
+function formatFlightStatus(flightStatus) {
+    switch (flightStatusCode(flightStatus)) {
+        case 'NORMAL':
+            return '정상';
+        case 'DELAYED':
+            return flightStatus.changedTime
+                ? '지연 (변경 시각 ' + flightStatus.changedTime.slice(0, 5) + ')'
+                : '지연 (변경 시각 미정)';
+        case 'CANCELLED':
+            return '결항';
+        default:
+            return '운항 정보 확인 불가';
+    }
+}
+
+// 운항 상태를 글자로 보여 준다. 색은 CSS가 data-status로 정하고, 색을 구분하지 못해도 글자로 알 수 있다
+function showFlightStatus(id, flightStatus) {
+    const element = document.getElementById(id);
+    element.textContent = formatFlightStatus(flightStatus);
+    element.dataset.status = flightStatusCode(flightStatus);
+}
+
 // 셀프 체크인 화면 사이에 넘기는 값 (sessionStorage의 키 하나에 JSON으로 저장)
 // 키오스크는 여러 승객이 함께 쓰므로 처음으로를 누를 때, 조회 화면에 들어올 때, 체크인이 끝날 때 지운다
 const CHECKIN_KEY = 'checkin';
