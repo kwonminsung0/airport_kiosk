@@ -7,6 +7,7 @@ import static org.mockito.Mockito.doThrow;
 
 import com.example.airport_kiosk.airline.client.AirlineReservation;
 import com.example.airport_kiosk.checkin.mapper.BoardingPassMapper;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
@@ -31,6 +32,10 @@ class CheckinRollbackTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    // 서비스와 같은 Clock(Asia/Seoul)으로 출발 시각을 만든다
+    @Autowired
+    private Clock clock;
+
     @MockitoBean
     private BoardingPassMapper boardingPassMapper;
 
@@ -46,7 +51,7 @@ class CheckinRollbackTest {
         Long seatId = jdbcTemplate.queryForObject(
                 "SELECT seat_id FROM SEAT WHERE flight_id = ? AND seat_no = '7D'", Long.class, flightId);
         AirlineReservation reservation = new AirlineReservation(PNR, "LEE", "JIYOUNG", 23, flightId,
-                "ZZ101", "ICN", "NRT", LocalDateTime.now().plusHours(5), "12");
+                "ZZ101", "GMP", "CJU", LocalDateTime.now(clock).plusHours(5), "12");
         doThrow(new IllegalStateException("탑승권 저장 실패(테스트)")).when(boardingPassMapper).insert(any());
 
         assertThatThrownBy(() -> checkinCompletionService.complete(reservation, seatId))

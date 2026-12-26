@@ -12,6 +12,7 @@ import com.example.airport_kiosk.airline.client.AirlineReservation;
 import com.example.airport_kiosk.airportinfo.client.KacFlightClient;
 import com.example.airport_kiosk.airportinfo.dto.FlightStatus;
 import com.example.airport_kiosk.airportinfo.dto.FlightStatusResponse;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -44,6 +45,10 @@ class CheckinExternalCallTransactionTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    // 서비스와 같은 Clock(Asia/Seoul)으로 출발 시각을 만든다
+    @Autowired
+    private Clock clock;
+
     @MockitoBean
     private AirlineClient airlineClient;
 
@@ -68,7 +73,7 @@ class CheckinExternalCallTransactionTest {
         when(airlineClient.findReservation(PNR, "KIM")).thenAnswer(invocation -> {
             events.add("항공사 호출: 트랜잭션=" + TransactionSynchronizationManager.isActualTransactionActive());
             return new AirlineReservation(PNR, "KIM", "MINSU", 23, flightId, "ZZ101", "GMP", "CJU",
-                    LocalDateTime.now().plusHours(5), "12");
+                    LocalDateTime.now(clock).plusHours(5), "12");
         });
         when(kacFlightClient.findFlightStatus(anyString())).thenAnswer(invocation -> {
             events.add("공항공사 호출: 트랜잭션=" + TransactionSynchronizationManager.isActualTransactionActive());
