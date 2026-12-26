@@ -547,7 +547,7 @@ erDiagram
 
 ## 테스트
 
-`./gradlew test`로 실행합니다 (JUnit 테스트 406개). 테스트는 Oracle 호환 모드의 H2(`MODE=Oracle`)를 쓰고, H2와 Oracle이 다르게 동작할 수 있는 매퍼·동시성 테스트는 실제 Oracle에서도 실행해 확인합니다.
+`./gradlew test`로 실행합니다 (JUnit 테스트 407개). 테스트는 Oracle 호환 모드의 H2(`MODE=Oracle`)를 쓰고, H2와 Oracle이 다르게 동작할 수 있어 같은 전체 테스트를 실제 Oracle에서도 실행해 확인합니다.
 
 ### 요구사항별 검증
 
@@ -605,14 +605,22 @@ erDiagram
 
 ### 실제 Oracle에서 실행
 
-`.env`를 읽은 뒤 접속 정보를 환경 변수로 덮어씁니다 (테스트를 시작할 때 `schema.sql`·`data.sql`이 다시 실행되어 데이터가 초기화됩니다).
+> **주의:** 테스트가 `schema.sql`·`data.sql`을 다시 실행해 개발 DB의 테이블을 모두 지우고 새로 만듭니다. 체크인·수하물·연계 로그 기록은 사라집니다. 키오스크 앱을 먼저 종료하고 실행하세요. 앱을 다시 시작하면 시연 데이터가 새로 들어갑니다.
+
+`.env`를 읽은 뒤 접속 정보를 환경 변수로 덮어쓰고 전체 테스트를 실행합니다.
 
 ```bash
 set -a; . ./.env; set +a
+unset KAC_BASE_URL KAC_SERVICE_KEY
 SPRING_DATASOURCE_URL=jdbc:oracle:thin:@//localhost:1521/FREEPDB1 \
 SPRING_DATASOURCE_USERNAME=$APP_USER SPRING_DATASOURCE_PASSWORD=$APP_USER_PASSWORD \
-./gradlew test --tests '*MapperTest' --tests '*ConcurrencyTest' --rerun
+SPRING_DATASOURCE_HIKARI_MINIMUMIDLE=1 \
+./gradlew test --rerun
 ```
+
+- `SPRING_DATASOURCE_HIKARI_MINIMUMIDLE=1`: 테스트 중에는 연결 풀이 여러 개 생기므로, 쓰지 않는 연결을 풀마다 1개로 줄여 Oracle의 연결 한도에 여유를 둡니다. 최대 연결 수(10개)는 그대로라 동시성 테스트에 영향이 없습니다.
+- `unset`: 테스트는 원래 테스트용 주소와 가짜 키를 쓰지만, `.env`의 실제 공항공사 주소와 인증키가 환경 변수로 넘어가지 않게 한 번 더 막습니다.
+- 결과: H2는 건너뜀 0건, Oracle은 1건입니다. Oracle에서 건너뛰는 것은 H2에 연결됐는지 확인하는 `DatabaseInitTest`의 테스트입니다. 건너뜀은 빌드 실패로 표시되지 않으므로 보고서(`build/reports/tests/test/index.html`)의 skipped 수로 확인합니다.
 
 ## 트러블슈팅
 
