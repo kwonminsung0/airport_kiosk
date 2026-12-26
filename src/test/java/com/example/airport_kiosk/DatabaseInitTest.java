@@ -11,6 +11,7 @@ import java.util.Map;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -31,7 +32,11 @@ class DatabaseInitTest {
     @Value("${checkin.boarding-before}")
     private Duration boardingBefore;
 
+    // 환경 변수로 Oracle 주소를 줘서 실제 Oracle에서 전체 테스트를 돌릴 때만 건너뛴다.
+    // 연결된 DB가 아니라 환경 변수를 보므로, 테스트 설정이 잘못되어 H2가 아닌 DB에 연결되면 건너뛰지 않고 실패한다
     @Test
+    @DisabledIfEnvironmentVariable(named = "SPRING_DATASOURCE_URL", matches = "jdbc:oracle:.*",
+            disabledReason = "실제 Oracle에서 실행 중이라 H2 확인은 건너뛴다")
     @DisplayName("테스트는 Oracle 모드의 H2에 연결된다")
     void connectsToH2InOracleMode() throws SQLException {
         try (Connection connection = dataSource.getConnection()) {

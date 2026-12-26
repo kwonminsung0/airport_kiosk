@@ -9,6 +9,7 @@ import com.example.airport_kiosk.airportinfo.dto.FlightStatus;
 import com.example.airport_kiosk.checkin.dto.BoardingPassResponse;
 import com.example.airport_kiosk.checkin.dto.ReservationLookupResponse;
 import com.example.airport_kiosk.checkin.service.CheckinService;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +40,10 @@ class CheckinFlightStatusIntegrationTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    // 서비스와 같은 Clock(Asia/Seoul)으로 출발 시각을 만든다. 실행 환경의 시간대가 달라도 체크인 가능 시간이 어긋나지 않는다
+    @Autowired
+    private Clock clock;
+
     @MockitoBean
     private AirlineClient airlineClient;
 
@@ -48,7 +53,7 @@ class CheckinFlightStatusIntegrationTest {
     void setUp() {
         flightId = jdbcTemplate.queryForObject("SELECT flight_id FROM FLIGHT WHERE flight_no = 'ZZ101'", Long.class);
         when(airlineClient.findReservation(PNR, "KIM")).thenReturn(new AirlineReservation(
-                PNR, "KIM", "MINSU", 23, flightId, "ZZ101", "GMP", "CJU", LocalDateTime.now().plusHours(5), "12"));
+                PNR, "KIM", "MINSU", 23, flightId, "ZZ101", "GMP", "CJU", LocalDateTime.now(clock).plusHours(5), "12"));
         jdbcTemplate.update("DELETE FROM INTERFACE_LOG");
     }
 
@@ -101,6 +106,31 @@ class CheckinFlightStatusIntegrationTest {
         ReservationLookupResponse response = checkinService.lookupReservation(PNR, "KIM");
 
         assertThat(response.getFlightStatus().getStatus()).isEqualTo(FlightStatus.UNKNOWN);
+        List<Map<String, Object>> logs = jdbcTemplate.queryForList(
+                "SELECT * FROM INTERFACE_LOG WHERE interface_name = 'KAC_FLIGHT_STATUS'");
+        assertThat(logs).isEmpty();
+    }
+
+    // 연결에 실패해도 UNKNOWN이 되므로 상태만으로는 부르지 않았는지 알 수 없다. 연계 로그가 없는 것까지 확인한다
+    @Test
+    @DisplayName("운항 편명이 없는 항공편(ZZ102)이면 공항공사를 부르지 않고 UNKNOWN으로 체크인 확정에 성공한다 (연계 로그 없음)")
+    void checksInWithoutKacWhenOpsFlightNoMissing() {
+        Long zz102 = jdbcTemplate.queryForObject(
+                "SELECT flight_id FROM FLIGHT WHERE flight_no = 'ZZ102' AND ops_flight_no IS NULL", Long.class);
+        Long seatId = jdbcTemplate.queryForObject(
+                "SELECT seat_id FROM SEAT WHERE flight_id = ? AND seat_no = '9F'", Long.class, zz102);
+        // 시연 데이터의 ZZ102는 체크인이 마감된 항공편이라, 항공사 응답의 출발 시각만 체크인 가능 시간으로 준다
+        when(airlineClient.findReservation(PNR, "KIM")).thenReturn(new AirlineReservation(
+                PNR, "KIM", "MINSU", 23, zz102, "ZZ102", "GMP", "CJU", LocalDateTime.now(clock).plusHours(5), "15"));
+
+        BoardingPassResponse response = checkinService.checkin(PNR, "KIM", seatId);
+
+        assertThat(response.getFlightNo()).isEqualTo("ZZ102");
+        assertThat(response.getSeatNo()).isEqualTo("9F");
+        assertThat(response.getFlightStatus().getStatus()).isEqualTo(FlightStatus.UNKNOWN);
+        assertThat(response.getFlightStatus().getChangedTime()).isNull();
+        assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM CHECKIN WHERE pnr = ?", Integer.class, PNR))
+                .isEqualTo(1);
         List<Map<String, Object>> logs = jdbcTemplate.queryForList(
                 "SELECT * FROM INTERFACE_LOG WHERE interface_name = 'KAC_FLIGHT_STATUS'");
         assertThat(logs).isEmpty();
