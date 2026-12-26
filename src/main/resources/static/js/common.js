@@ -10,6 +10,35 @@ function formatDateTime(isoText) {
     return Number(month) + '월 ' + Number(day) + '일 ' + time.slice(0, 5);
 }
 
+// 운항 상태 값. 운항 상태는 부가 정보라, 값이 없어도(null, 이전 형식의 저장값) 화면이 멈추지 않게 확인 불가로 본다
+function flightStatusCode(flightStatus) {
+    return flightStatus ? flightStatus.status : 'UNKNOWN';
+}
+
+// 서버가 보내는 운항 상태({ status, changedTime })를 승객에게 보여 줄 글자로 바꾼다.
+// 변경 시각("20:00:00")은 지연일 때만 있고, 지연이어도 아직 정해지지 않았으면 null이다
+function formatFlightStatus(flightStatus) {
+    switch (flightStatusCode(flightStatus)) {
+        case 'NORMAL':
+            return '정상';
+        case 'DELAYED':
+            return flightStatus.changedTime
+                ? '지연 (변경 시각 ' + flightStatus.changedTime.slice(0, 5) + ')'
+                : '지연 (변경 시각 미정)';
+        case 'CANCELLED':
+            return '결항';
+        default:
+            return '운항 정보 확인 불가';
+    }
+}
+
+// 운항 상태를 글자로 보여 준다. 색은 CSS가 data-status로 정하고, 색을 구분하지 못해도 글자로 알 수 있다
+function showFlightStatus(id, flightStatus) {
+    const element = document.getElementById(id);
+    element.textContent = formatFlightStatus(flightStatus);
+    element.dataset.status = flightStatusCode(flightStatus);
+}
+
 // 셀프 체크인 화면 사이에 넘기는 값 (sessionStorage의 키 하나에 JSON으로 저장)
 // 키오스크는 여러 승객이 함께 쓰므로 처음으로를 누를 때, 조회 화면에 들어올 때, 체크인이 끝날 때 지운다
 const CHECKIN_KEY = 'checkin';
@@ -28,21 +57,27 @@ function clearCheckin() {
     sessionStorage.removeItem(CHECKIN_KEY);
 }
 
-// 체크인이 끝난 뒤 탑승권 화면이 조회할 탑승권 번호 (예약 저장값과 다른 키)
+// 탑승권 화면에 넘기는 값: 조회할 탑승권 번호와 운항 상태 (예약 저장값과 다른 키, JSON 하나로 저장)
+// 탑승권 조회(GET)는 공항공사를 부르지 않아 운항 상태가 없으므로, 예약 조회·체크인 확정 응답의 값을 넘긴다.
+// 둘을 한 키에 두어 항상 함께 저장하고 함께 지운다 (따로 두면 이전 승객의 운항 상태가 다음 탑승권에 남을 수 있다)
 // 탑승권 번호로 이름이 조회되므로 주소에 넣지 않고, 처음으로를 누를 때와 조회 화면에 들어올 때 지운다
-const BOARDING_PASS_KEY = 'boardingPassNo';
+const ISSUED_PASS_KEY = 'boardingPassNo';
 
-function saveBoardingPassNo(boardingPassNo) {
-    sessionStorage.setItem(BOARDING_PASS_KEY, boardingPassNo);
+function saveIssuedPass(boardingPassNo, flightStatus) {
+    sessionStorage.setItem(ISSUED_PASS_KEY, JSON.stringify({ boardingPassNo, flightStatus }));
 }
 
-// 저장값이 없으면 null
-function loadBoardingPassNo() {
-    return sessionStorage.getItem(BOARDING_PASS_KEY);
+// 저장값이 없으면 null. 번호만 저장한 이전 형식(JSON이 아님)이면 운항 상태 없이 번호만 돌려준다
+function loadIssuedPass() {
+    const text = sessionStorage.getItem(ISSUED_PASS_KEY);
+    if (text === null) {
+        return null;
+    }
+    return text.startsWith('{') ? JSON.parse(text) : { boardingPassNo: text, flightStatus: null };
 }
 
-function clearBoardingPassNo() {
-    sessionStorage.removeItem(BOARDING_PASS_KEY);
+function clearIssuedPass() {
+    sessionStorage.removeItem(ISSUED_PASS_KEY);
 }
 
 // 확정 화면에서 좌석이 먼저 배정됐을 때(409) 좌석 화면에 한 번만 보여 줄 서버 문구
@@ -115,7 +150,7 @@ function clearBaggageTag() {
 document.querySelectorAll('[data-home]').forEach((link) => {
     link.addEventListener('click', () => {
         clearCheckin();
-        clearBoardingPassNo();
+        clearIssuedPass();
         clearBagdrop();
         clearBaggageTag();
     });

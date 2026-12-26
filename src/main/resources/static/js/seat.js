@@ -33,6 +33,7 @@ function showReservation() {
     setText('summary-flight-no', checkin.flightNo);
     setText('summary-route', checkin.depAirport + ' → ' + checkin.arrAirport);
     setText('summary-dep-time', formatDateTime(checkin.depTime)); // common.js
+    showFlightStatus('summary-flight-status', checkin.flightStatus); // common.js
 }
 
 async function loadSeats() {

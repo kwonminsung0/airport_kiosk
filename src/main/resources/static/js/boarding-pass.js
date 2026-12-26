@@ -2,10 +2,10 @@ const DEFAULT_ERROR = '일시적인 오류가 발생했습니다. 잠시 후 다
 
 const message = document.getElementById('message');
 
-// 확정 화면이 저장한 탑승권 번호 (common.js). 번호로 이름이 조회되므로 주소에 넣지 않는다
-const boardingPassNo = loadBoardingPassNo();
+// 확정 화면 또는 조회 화면(이미 체크인)이 저장한 탑승권 번호와 운항 상태 (common.js). 번호로 이름이 조회되므로 주소에 넣지 않는다
+const issuedPass = loadIssuedPass();
 
-if (boardingPassNo === null) {
+if (issuedPass === null) {
     // replace: 이 화면이 방문 기록에 남지 않게 한다
     location.replace('/checkin/lookup.html');
 } else {
@@ -14,7 +14,7 @@ if (boardingPassNo === null) {
 
 async function loadBoardingPass() {
     try {
-        const response = await fetch('/api/checkin/boarding-passes/' + encodeURIComponent(boardingPassNo));
+        const response = await fetch('/api/checkin/boarding-passes/' + encodeURIComponent(issuedPass.boardingPassNo));
         const body = await response.json();
         if (response.ok) {
             showBoardingPass(body);
@@ -37,7 +37,24 @@ function showBoardingPass(pass) {
     setText('pass-boarding-time', formatDateTime(pass.boardingTime));
     setText('pass-no', pass.boardingPassNo);
     drawQr(pass.boardingPassNo);
+    showStatus(issuedPass.flightStatus);
     document.getElementById('pass-columns').hidden = false;
+}
+
+// 탑승권 조회 응답에는 운항 상태가 없어 저장값으로 보여 준다. 지연·결항이면 승객이 할 일을 한 줄로 덧붙인다.
+// 탑승 시각은 원래 출발 시각으로 정한 값이라, 지연이면 바뀔 수 있다고 알리고 화면에서 다시 계산하지 않는다
+function showStatus(flightStatus) {
+    showFlightStatus('pass-flight-status', flightStatus); // common.js
+    const notice = document.getElementById('pass-notice');
+    const status = flightStatusCode(flightStatus);
+    if (status === 'DELAYED') {
+        notice.textContent = '탑승 시각도 바뀔 수 있습니다.';
+        notice.hidden = false;
+    } else if (status === 'CANCELLED') {
+        notice.textContent = '항공사 카운터로 문의해 주세요.';
+        notice.hidden = false;
+        document.getElementById('qr-guide').hidden = true; // 결항인데 탑승구로 가라고 안내하지 않는다
+    }
 }
 
 // QR 라이브러리를 불러오지 못하면(CDN 장애, SRI 불일치) QR 칸만 안내 문구로 바꾸고 탑승권 번호는 그대로 보여 준다

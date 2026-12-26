@@ -34,12 +34,13 @@
             <section class="pass" aria-label="탑승권">
                 <p id="pass-name" class="pass-name"></p>
                 <p class="pass-route"><span id="pass-route"></span><span id="pass-flight-no" class="pass-flight"></span></p>
-                <p class="pass-dep">출발 <span id="pass-dep-time"></span></p>
+                <p class="pass-dep">출발 <span id="pass-dep-time"></span> · 운항 상태: <span id="pass-flight-status" class="flight-status"></span></p>
                 <dl class="pass-grid">
                     <div><dt>좌석</dt><dd id="pass-seat"></dd></div>
                     <div><dt>게이트</dt><dd id="pass-gate"></dd></div>
                     <div><dt>탑승 시각</dt><dd id="pass-boarding-time"></dd></div>
                 </dl>
+                <p id="pass-notice" class="notice-box pass-notice" hidden></p>
             </section>
 
             <aside class="qr-panel">
